@@ -1,0 +1,19 @@
+{
+ "id":"./",
+ "name":"风铃群岛 · Tidebell Islands",
+ "short_name":"风铃群岛",
+ "description":"Explore ten little islands in Mandarin and English.",
+ "start_url":"./",
+ "scope":"./",
+ "display":"standalone",
+ "orientation":"any",
+ "lang":"zh-Hans",
+ "background_color":"#87dcce",
+ "theme_color":"#249a91",
+ "categories":["games","education"],
+ "icons":[
+  {"src":"./bell-192.png","sizes":"192x192","type":"image/png"},
+  {"src":"./bell-512.png","sizes":"512x512","type":"image/png"},
+  {"src":"./bell-maskable.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+ ]
+}

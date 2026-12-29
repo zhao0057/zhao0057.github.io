@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="UTF-8">
+<meta name="island-version" content="2b04b3fa1c22801d">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
+<title>风铃群岛 · Tidebell Islands</title>
+<meta name="description" content="扬帆探索十座小岛，找到失落的风铃。A Mandarin adventure across ten tiny islands.">
+<meta name="view-cards" content="./vista0.b291c6428818f0.webp ./vista1.862f3435b0c391.webp ./vista2.af64b4e2f09f51.webp ./vista3.8a9e9f72d40662.webp ./vista4.0c23fce1fe0b29.webp ./vista5.8fc16d97cbbd47.webp ./vista6.1ec79cd3c516b1.webp ./vista7.fa467c7ccf1ac8.webp ./vista8.55f7fc33ac8a22.webp ./vista9.b2167d98492149.webp">
+<meta name="theme-color" content="#249a91">
+<meta name="format-detection" content="telephone=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="风铃群岛">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="./bell.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<style>
+:root{--lumiAtlas:url("./lumis.a44a23afdfab27.webp");--bloomAtlas:url("./blooms.7ba8441c651fab.webp");--decorAtlas:url("./decor.baa27c9023999d.webp");--tankAtlas:url("./tank.12bd7653b2d487.webp");--festivalAtlas:url("./festival.b5d216ae09320a.webp")}
+html,body,#game{margin:0;display:block;width:100%;height:100%;overflow:hidden;touch-action:none;overscroll-behavior:none}
+#viewClip{position:absolute;inset:0;contain:strict;overflow:hidden;overflow:clip}
+#opening{z-index:90;position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:#62cbcd;color:#11594e;text-align:center;font-family:system-ui,sans-serif}
+#opening .loadLine{height:15px;box-sizing:border-box;width:min(61vw,320px);background:#155d6754;border-radius:15px;box-shadow:0 1px 1px #d5fff8;padding:3px;margin-top:20px;overflow:hidden}
+#realLoad{display:block;height:9px;width:6%;transition:width .18s ease;background:#ffe379;border-radius:12px;box-shadow:inset 0 2px #ffefac}
+#opening #loadtext{margin:13px auto 0;white-space:pre-wrap;font-weight:750;font-size:15px;max-width:86vw}
+</style>
+<link rel="stylesheet" href="./style.b3f4f516ce5875.css">
+<link rel="stylesheet" href="./tide.18003b34286333.css">
+</head>
+<body>
+<div id="viewClip"><canvas id="game" aria-label="风铃群岛 · Tidebell Islands"></canvas></div>
+<div id="hud" hidden></div>
+<div id="special"></div>
+<div id="overlay" hidden></div>
+<div id="toast" role="status" hidden></div>
+<div id="curtain"></div>
+<div id="gate"></div>
+<div id="opening">
+ <div class="seal"><i></i></div>
+ <h1>风铃群岛</h1><b>TIDEBELL ISLANDS</b>
+ <div role="progressbar" class="loadLine" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="6"><i id="realLoad"></i></div>
+ <p id="loadtext" aria-live="polite">装好行囊 · Packing our bags</p>
+ <button hidden id="again">重新打开 · Retry</button>
+ <noscript>请启用 JavaScript · Please enable JavaScript.</noscript>
+</div>
+<script>
+(function(){
+ var bar=document.getElementById('realLoad'),txt=document.getElementById('loadtext'),retry=document.getElementById('again')
+ var delay
+ function fault(){
+  if(window.titleReady||window.ready||!document.getElementById('opening'))return
+  clearTimeout(delay)
+  txt.textContent=location.protocol==='file:'?'请使用网站链接打开游戏。\nOpen the game from a web server.':'暂时无法打开小岛。请检查网络和浏览器的 3D 支持。\nCheck your connection and WebGL 2 support.'
+  retry.hidden=false
+ }
+ window.islandLoad=function(n,info){
+  if(!document.getElementById('opening'))return
+  bar.style.width=n+'%'
+  bar.parentElement.setAttribute('aria-valuenow',n)
+  txt.textContent=info+' · '+n+'%'
+  retry.hidden=true
+  clearTimeout(delay)
+  if(n<100)delay=setTimeout(fault,36000)
+ }
+ retry.onclick=function(){location.reload()}
+ window.addEventListener('error',fault)
+ window.addEventListener('unhandledrejection',fault)
+ window.islandLoad(10,'装好行囊 · Packing our bags')
+ var image=new Image()
+ image.onload=function(){if(+bar.parentElement.getAttribute('aria-valuenow')<28)window.islandLoad(28,'展开海图 · Unfolding the map')}
+ image.src='./toys.1aae8ee134f19b.webp'
+ window.tileImage=image
+})();
+</script>
+<script defer src="./tide.992d4404d28479.js"></script>
+</body></html>
