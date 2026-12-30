@@ -39,16 +39,27 @@ export function gestures(ctx,releaseDirections=()=>{}){
     // has just appeared under the pointer. Compare physical positions so
     // the upright reader follows the same rule as the canvas.
     let lastFront;
+    function repeatedFront(e,now){
+        const prev=lastFront;
+        return prev&&prev.kind===e.pointerType&&now-prev.time<370&&
+            (prev.mode!==ctx.front||ctx.front===1||ctx.front===2)&&
+            Math.hypot(prev.x-e.clientX,prev.y-e.clientY)<=(e.pointerType==='mouse'?9:19);
+    }
     function frontRelease(e){
         if(!ctx.front||e.button!==0)return true;
-        const now=performance.now(),prev=lastFront;
-        if(prev&&prev.kind===e.pointerType&&now-prev.time<370&&
-            (prev.mode!==ctx.front||ctx.front===1||ctx.front===2)&&
-            Math.hypot(prev.x-e.clientX,prev.y-e.clientY)<=(e.pointerType==='mouse'?9:19))
-            return false;
+        const now=performance.now();
+        if(repeatedFront(e,now))return false;
         lastFront={kind:e.pointerType,mode:ctx.front,time:now,x:e.clientX,y:e.clientY};
         return true;
     }
+    // On short screens the separate edition button appears under Back.
+    // Suppress the second press before it can arm a page navigation.
+    window.addEventListener('pointerdown',e=>{
+        if(ctx.front===1&&e.isPrimary&&e.button===0&&e.target.closest?.('#mode-entry button')&&repeatedFront(e,performance.now())){
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    },true);
     installBattle(ctx);installMenu(ctx,frontRelease);
     function frontHover(p,down=false){
         if(!ctx.api||!ctx.front)return false;

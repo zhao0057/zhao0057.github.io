@@ -18,6 +18,8 @@ const css=String.raw`
 #reader .head{display:flex;gap:5px 12px;align-items:center;flex-wrap:wrap;justify-content:space-between;
  padding:2px 3px 8px;border-bottom:1px solid #bb985b72}
 #reader strong{font-size:20px;font-weight:500;letter-spacing:.08em;color:#fedc98;overflow-wrap:anywhere}
+#reader .roll-name{display:flex;align-items:baseline;gap:0 .8em;min-width:0}
+#reader .talent{flex:none;white-space:nowrap;font:500 1em/1.25 var(--serif);color:#fedc98;font-variant-numeric:tabular-nums}
 #reader strong:before{content:"";display:inline-block;width:7px;height:7px;transform:rotate(45deg);margin:0 11px 4px 3px;background:#cb5634;box-shadow:0 0 0 1px #df8553}
 #reader small{color:#ddc9a7;font:14px/1.38 var(--ui);overflow-wrap:anywhere}
 #reader p{margin:0;white-space:pre-line;overflow-wrap:anywhere;font-size:17px;line-height:1.65;letter-spacing:.03em}
@@ -189,6 +191,13 @@ function tap(el,action){
     };
     el.onclick=e=>{e.preventDefault();if(e.detail===0)action();};
 }
+function headingName(data){
+    const name=node('strong','',data.title);
+    if(!data.talent)return name;
+    const row=node('div','roll-name');
+    row.append(name,node('span','talent',data.talent));
+    return row;
+}
 function present(data){
     const same=data.mode===active?.mode;
     const previous=same?reader.firstElementChild?.scrollTop||0:0;
@@ -216,7 +225,7 @@ function present(data){
     }
     if(data.title||data.caption){
         const head=node('div','head');
-        if(data.title)head.append(node('strong','',data.title));
+        if(data.title)head.append(headingName(data));
         if(data.caption)head.append(node('small','',data.caption));
         paper.append(head);
     }
@@ -376,6 +385,7 @@ const phoneCss=String.raw`
 }
 #reader.phone .cap .caption{color:var(--muted)}
 #reader.phone .portrait .capline{flex-direction:column;align-items:start;gap:3px}
+#reader.phone .roll-name{max-width:100%;font-size:clamp(17px,4.9cqw,23px)}
 #reader.phone .picture{
  display:block;flex:none;aspect-ratio:1;width:clamp(38px,8cqh,52px);
  object-fit:contain;pointer-events:none
@@ -869,7 +879,7 @@ function cap(data){
     const art=data.mode==='notice'?null:picture(data.image,'picture face',data.mirror);
     if(art){header.classList.add('portrait');header.append(art);}
     const title=node('div','capline');
-    if(data.title)title.append(node('strong','',data.title));
+    if(data.title)title.append(headingName(data));
     if(data.caption)title.append(node('small','caption',data.caption));
     header.append(title);
     return header;
