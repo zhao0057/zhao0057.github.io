@@ -83,8 +83,31 @@ export function gestures(ctx,releaseDirections=()=>{}){
     for(const ev of ['pointercancel','lostpointercapture'])pace.addEventListener(ev,e=>{
         if(e.pointerId===paceTouch)paceTouch=null;
     });
+    // A cardinal step crosses two native cells. Inspect the landing once,
+    // with the normal native/extended priority. Never buffer a raw confirm.
+    let landing=null;
+    const drop=()=>{landing=null};
+    window.addEventListener('pointerdown',drop,true);
+    window.addEventListener('keydown',e=>{if(!e.repeat)drop()},true);
     function hot(n){
-        if(ok()&&ctx.walking){cancel();releaseDirections();ctx.api.HotAction(n);ctx.mark();canvas.focus({preventScroll:true});}
+        if(!ok()||!ctx.walking)return;
+        cancel();releaseDirections();
+        const step=n===3&&ctx.api.InspectStride?.();
+        if(step?.[3]>=0)landing=step;
+        else ctx.api.HotAction(n);
+        ctx.mark();canvas.focus({preventScroll:true});
+    }
+    function finishInspection(){
+        if(!landing)return;
+        if(!ok()||!ctx.walking||document.hidden||document.querySelector('dialog[open]'))return drop();
+        const [scene,events,,target,,start]=landing;
+        const step=ctx.api.InspectStride();
+        if(!step.length||scene!==step[0]||events!==step[1]||step[5]<start||step[5]-start>20)return drop();
+        if(step[3]===target)return;
+        if(step[2]!==target)return drop();
+        if(!step[4])return;
+        drop();
+        find.click();
     }
     for(const [node,index] of [[pack,1],[party,2],[find,3]])node.addEventListener('click',()=>hot(index));
     function hover(p){
@@ -146,7 +169,7 @@ export function gestures(ctx,releaseDirections=()=>{}){
         return true;
     }
     function cancel(){
-        paceTouch=null;
+        drop();paceTouch=null;
         stopScroll();
         unstick();
         if(held?.drag&&ctx.api)ctx.api.Steer(0,0);
@@ -373,5 +396,5 @@ export function gestures(ctx,releaseDirections=()=>{}){
         if(cursor&&!held&&now>=hoverTime){hoverTime=ctx.front?Infinity:now+85;hover(cursor);}
         if(held?.drag&&held.type==='mouse'&&now>=silent){silent=now+42;mouseFollow();}
     }
-    return {sync,cancel,hot,resetHover};
+    return {sync,cancel,hot,resetHover,finishInspection};
 }

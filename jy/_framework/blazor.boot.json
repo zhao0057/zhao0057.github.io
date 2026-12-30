@@ -1,7 +1,7 @@
 {
   "mainAssemblyName": "Jianghu.Browser",
   "resources": {
-    "hash": "sha256-wp2GOTQ5f47Xkr0aFxOT3JZsh5ZZMAnF/OvKrwhcjI8=",
+    "hash": "sha256-JjpxsjDZbdfKkJ9xFHgoHEWLbzGq4GqEHLW+FMnwlQM=",
     "jsModuleNative": {
       "dotnet.native.8.0.27.rzwfgrqa8g.js": "sha256-Ej9sCIAHZb5z7vSzPiyInEcbhHbmiQt/I5jr8lCje1c="
     },
@@ -9,10 +9,10 @@
       "dotnet.runtime.8.0.27.t262r4rske.js": "sha256-8TPKoZjPkxn9U2bhn70tBfGFmfwnOXj2CAKmQl5+oJ4="
     },
     "wasmNative": {
-      "dotnet.native.wasm": "sha256-1PPq/A4o7qpSrhjAgHQNp6NgICY3V8NvpNtGswkrWtg="
+      "dotnet.native.wasm": "sha256-ka4SpAZHOL8qNM7MotFvX3TQ+ml2c9gWbkZhjucIrMM="
     },
     "assembly": {
-      "Jianghu.Browser.wasm": "sha256-y6SS0Y217nnMs3QT7G3jECnWp6Ur4bc1DHhi0KY72Nw=",
+      "Jianghu.Browser.wasm": "sha256-YRlBjrbJXT/nD6VkTr3p07sGRm8V729LwG7uwz4lKzo=",
       "System.Collections.Concurrent.wasm": "sha256-qPqKSGcvkaYnh/ffd/sVEdS2PbEPxKAcrkwsDoKh12I=",
       "System.Collections.wasm": "sha256-8AKbt7CXJZe5SBgCrqCeuIeMsA7wzCh0u/ifTjvLfwc=",
       "System.ComponentModel.Primitives.wasm": "sha256-/Ia9FF1BIed57PlbDCAthswNsKUgn7CPyHgeHm3s1zo=",
@@ -24,9 +24,9 @@
       "System.Memory.wasm": "sha256-qP+XNHQ6uc8hwe4tzOCCr+DyZQ+Akxd8ddi3Rvuktvo=",
       "System.Numerics.Vectors.wasm": "sha256-CK8kl/VnDepDdIb9df4Es0WVFI3sfvTwhvGCzMmmZ9E=",
       "System.ObjectModel.wasm": "sha256-tr4qGXL4H8c2XJKTf7/u6fIqNn+gDOKEFBO9qoZPgEk=",
-      "System.Private.CoreLib.wasm": "sha256-dEqBsPbseUiZkm2eX0+j2/DXTjEq3H1MuttgmWSd+4Q=",
+      "System.Private.CoreLib.wasm": "sha256-Z5Ry1upQN8hvWIJ52WDhILSOU1m4wItkR7Qipv/eaUg=",
       "System.Private.Uri.wasm": "sha256-HnDjYmvz3N9xGQ7+zp+TNLVVpw3StB8eE5KVxnXtRMY=",
-      "System.Runtime.InteropServices.JavaScript.wasm": "sha256-dbDEbB51VQ4HG5jvSeG8ghBeAKb5hF0uCCx8NPxuC7c=",
+      "System.Runtime.InteropServices.JavaScript.wasm": "sha256-XBmlIeNsGCWbqzVOP5CizRGDy0iFj6qs+eMZHbU2u+w=",
       "System.Runtime.InteropServices.wasm": "sha256-8OPOs4h5ihUtZMRcpfWSvCArFuNIZoGaHpa4rs9/u2g=",
       "System.Runtime.wasm": "sha256-BYxq20e7krtHO2q71CkDllbQYWX+oKX1mBg4BOx+ckk=",
       "System.Text.Encoding.CodePages.wasm": "sha256-lWnpJEZS9rFjmMAgtgP3S8n2SZsvGvMxzrhuHVQhun0=",

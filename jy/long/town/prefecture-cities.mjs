@@ -45,6 +45,8 @@ function jiaxing(...args){
 function hengyang(...args){
     // 回雁楼 and 刘府 are within the walls. The trail to the waterfall
     // runs outside them; the cave and the imperial road are separate stops.
+    // Arrive on the avenue, off the sign's projected axis. On the same
+    // screen column the nearby sign fades and steals the first action.
     const B=blocks(...args,39,[17,18],[['街市',17,18],['刘府',11,10],['官道',18,31],['山道',32,12]]);
     const {city,ground,road,water,bridge,wall,yard,building,house,spot,sign,exit,group,fill,ready}=B;
     city.promenade=(x,y)=>x>=4&&x<=24&&y>=16&&y<=24;
@@ -76,7 +78,7 @@ function hengyang(...args){
     group('rock',[[29,7],[30,8],[31,6],[31,26],[30,25],[27,27],[32,26]]);
     group('boulder',[[30,6],[31,4],[31,25],[33,27],[32,28]]);
     fill((x,y)=>x>25?(y>6&&y<22?bank:wood):y>25?fields:x<4||y<4?wood:x<15&&y<15?green:alleys);
-    return ready();
+    return ready([16,19],[16,16]);
 }
 
 function yangzhou(...args){
@@ -180,6 +182,7 @@ function zhenjiang(...args){
 function jinyang(...args){
     // The celebrations are in the front hall. A path beside its east
     // wall leads round to the garden where the paired sabres are practised.
+    // Both the welcome post and the visitor must clear the foreground roof.
     const B=blocks(...args,33,[16,21],[['城中',15,22],['萧府',16,14],['后园',16,6]]);
     const {city,ground,road,water,bridge,wall,yard,building,house,sign,exit,group,fill,ready}=B;
     city.promenade=(x,y)=>y>=19&&y<=28&&x>=4&&x<=27;
@@ -203,7 +206,7 @@ function jinyang(...args){
     group('stall',[[10,20],[13,23],[18,23],[25,22]]);group('cart',[[21,21],[6,23],[18,27]]);
     group('pine',[[9,15],[12,12],[17,12],[22,15],[24,11]]);
     fill((x,y)=>x<3||y<3||y>29||x>29?wood:x>7&&x<23&&y<10?green:alleys);
-    return ready();
+    return ready([15,23],[13,20]);
 }
 
 export const cities={jiaxing,hengyang,yangzhou,luoyang,zhenjiang,jinyang};

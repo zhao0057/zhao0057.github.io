@@ -148,7 +148,24 @@ export function blocks(place,stops,seed,kit,size,start,areas,biome='city'){
             else if(small&&r()<.095)furnish(x,y,pick(r,small),.73+r()*.41,true);
         }
     }
-    function ready(){
+    function ready(arrival,signAt){
+        // Swap two solid fixtures instead of re-reserving lots. Moving a
+        // reservation before fill would change the whole street's random
+        // sequence and could put a cart on an old saved position.
+        if(signAt){
+            const post=zones[0].sign,[x,y]=signAt;
+            const lamp=g.props.find(q=>q.kind==='lantern'&&q.solid&&q.x===x&&q.y===y);
+            if(!post||!lamp)throw Error(id+' 路标缺少灯座');
+            Object.assign(lamp,{x:post.x,col:post.x,y:post.y,row:post.y});
+            Object.assign(post,{x,y});
+        }
+        // Street furniture depends on the original reserved crossing. Pick
+        // the visitor's landing after furnishing so it cannot reroll a city.
+        if(arrival){
+            const p=at(...arrival);
+            if(!street.has(key(p.x,p.y))||!g.clear(p))throw Error(id+' 落脚点不在街道上');
+            g.start=p;
+        }
         if(!connected()||g.spots.some(q=>q.entry&&g.blocked(q.entry.x,q.entry.y)))throw Error(id+' 出入口未连通');
         // Future stories that do not yet have a physical plot use the
         // caller's ordinary layout. Never discard a newly added episode.

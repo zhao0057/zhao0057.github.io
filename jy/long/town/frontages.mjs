@@ -1,4 +1,5 @@
 import {shell} from './townshell.mjs';
+import {xiaoHouse} from './jinyang-gate.mjs';
 import {gaol,mansion,court,enclosure} from './courtyard.mjs';
 import {shopfront} from './shopfront.mjs';
 
@@ -82,6 +83,7 @@ export function drawFrontage(a,type){
     else if(shops.has(type))shopfront(t,type);
     else if(type==='prison')gaol(t);
     else if(['yamen','shrine','fort'].includes(type))court(t,type);
+    else if(a.q.key==='157.3'&&type==='wan')xiaoHouse(t);
     else if(works.has(type))mansion(t,type);
     else residence(t,type);
 }

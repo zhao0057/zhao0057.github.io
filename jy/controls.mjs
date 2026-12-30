@@ -245,7 +245,7 @@ export function install(host){
         try{await drive.importFile(n,file);ctx.stopArt?.();location.reload();}
         catch(err){el('hint').textContent=String(err.message||err);}
     };
-    return {press,clear,setWalkSpeed(value){
+    return {press,clear,finishInspection:hand.finishInspection,setWalkSpeed(value){
         if(value!==1&&value!==2||ctx.api.DoubleWalk()===(value===2))return;
         ctx.api.SetDoubleWalk(value===2);showSpeed();ctx.mark();
     },sync(flags,now){hand.sync(flags,now,padOn||document.body.classList.contains('phone-mode'));},start(){padShow();showSpeed();wake();screen.focus({preventScroll:true});}};

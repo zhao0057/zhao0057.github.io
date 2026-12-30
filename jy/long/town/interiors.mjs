@@ -2,6 +2,11 @@
 // street. A door shared by several scenes keeps one plan, even after a visit.
 import {at,distance} from '../roam/terrain.mjs';
 import {dress} from './roomPieces.mjs';
+import {prepareGathering} from './gatherings.mjs';
+import {prepareAudience} from './audience.mjs';
+import {prepareBirthday} from './banquet-halls.mjs';
+import {prepareLodge} from './beast-lodge.mjs';
+import {preparePractice,training} from './palace-practice.mjs';
 import {prepareWen,wenSeating} from './wen-hall.mjs';
 import {prepareManor} from './iron-manor.mjs';
 import {wallArt} from './roomWalls.mjs';
@@ -137,6 +142,43 @@ const courts={
     }
 };
 const byDoor={
+    // Keep the shared entrance. The rear corner in the prince's hall is
+    // occupied by one cage, drawn and sorted once on its front square.
+    '147.7':{...court('皮囊与铁笼','prince',[1,9,5],[1,8,6],[2,8,7],[3,7,8],[4,6,9]),
+        seats:[[5,4,'wine']],footprint:[[1,1],[2,1],[1,2]],
+        groups:[['lionCage',2,2],['fatCandle',1,3],['skinRack',1,4],['skinRack',1,5],['fatCandle',1,6],
+            ['skinRack*',4,1],['skinRack*',5,1],['fatCandle',6,1],['skinRack*',8,1],['skinRack*',9,1],
+            ['fatCandle',9,3],['lances*',9,4],['fatCandle',8,6],['skinRest',2,7],
+            ['fatCandle',3,8],['skinRest*',7,8]]},
+    '154.4':{...court('长乐帮夜宴','changle',[3,7,1],[1,9,7],[2,8,8],[3,7,9]),
+        seats:[[5,4,'board*']],groups:[
+            ['armchair*',5,1],['screen*',3,1],['screen*',7,1],['highLamp',1,2],['highLamp',9,2],
+            ...[2,8].flatMap(x=>[['supper',x,3],['supper',x,4],['supper',x,5],
+                ['roundSeat',x,2],['roundSeat',x,6],['roundSeat',x===2?3:7,3],['roundSeat',x===2?3:7,5]]),
+            ['tea',5,2],['highLamp',2,8],['highLamp',8,8],['wine',3,8],['wine',7,8]]},
+    '156.s1.1':{...court('金龙帮会客厅','jinlong',[1,9,4],[1,8,6],[1,9,8],[2,7,9]),
+        seats:[[5,4,'writing']],groups:[
+            ['armchair',1,4],['armchair',1,6],['tea',1,5],['tallPot',1,2],['tallPot',1,8],
+            ['armchair*',4,1],['armchair*',6,1],['tea*',5,1],['screen*',8,1],
+            ['letterTable',4,4],['shattered',6,2],['tea*',8,3],['armchair*',9,3],
+            ['armchair',3,8],['tea',3,7],['tallPot',7,9],['swordstand*',9,8]]},
+    '147.3':{...court('聚贤庄大厅','brothers',[2,8,1],[1,9,7],[2,8,9]),
+        seats:[[4,5,'board']],groups:[
+            ['screen',1,4],['armchair',2,4],['armchair',2,6],['screen',1,6],
+            ['banquet',3,2],['stool',2,2],['bench',4,2],['board*',6,2],['bench*',6,1],['stool*',6,3],
+            ['bench',3,8],['banquet',4,8],['bench',5,8],['stool',4,7],
+            ['wine',1,7],['wine*',2,8],['wine',7,9],['lantern',8,1],['lantern',8,9]]},
+    '153.1':{...court('英雄大宴正厅','tournament',[1,9,9]),
+        seats:[[4,5,'board']],groups:[
+            ['armchair',1,4],['armchair',1,5],['armchair',1,6],
+            ['headTable',2,5],['candles',1,2],['candles',1,8],
+            ['banquet',2,1],['banquet*',5,1],['banquet*',8,1],
+            ['bench',1,1],['stool',3,1],['bench*',2,2],['bench*',5,2],['bench*',8,2],
+            ['banquet',2,9],['banquet*',5,9],['banquet*',8,9],
+            ['bench',1,9],['stool',3,9],['bench*',2,8],['bench*',5,8],['bench*',8,8],
+            ['candles',4,1],['candles',7,1],['candles',4,9],['candles',7,9]]},
+    '150.2':{...court('月洞门旁小屋','leather',[1,8,7]),
+        seats:[[4,4,'snack*']],groups:training},
     '156.3':{...court('三开间练武厅','practice',[1,9,9]),
         seats:[[5,4,'armchair*']],groups:wenSeating},
     '152.3':{...court('六和塔临江阁','high',[2,7,1],[1,8,7],[2,8,8]),
@@ -176,10 +218,10 @@ const byDoor={
         groups:[['cushion',3,4,'twinPillows'],['desk*',4,2],['bench*',4,1],['lampStand',1,4],['washbasin',1,2],
             ['screen',6,3],['screen',6,5],['silkcase*',7,2],['vase',8,3],
             ['bench*',4,8],['crock',2,8],['lantern',9,7]]},
-    '153.4':{...court('庄内筵席','tavern',[1,8,3],[2,8,4],[1,9,7],[2,7,9]),
-        groups:[['armchair',3,4,'gameFeast'],['bench',5,4],['stool',4,3],
+    '153.4':{...court('庄内筵席','night-feast',[1,8,4],[1,9,7],[2,7,9]),
+        groups:[['armchair',3,4],['bench',5,4],['stool',4,3],
             ['wineRack*',3,1],['crock',1,2],['brazier',2,6],
-            ['bench*',7,1],['banquet',7,2],['bench*',7,3],['lantern',9,5],
+            ['stool',6,2],['banquet',7,2],['stool',8,2],['bench*',7,3],['lantern',9,5],
             ['bench*',4,7],['banquet',4,8],['bench*',4,9],['crock',7,8]]},
     '150.s1.2':{...court('后堂香案','hall',[2,6,1],[1,8,4],[1,9,7],[2,8,8],[3,5,9]),
         groups:[['screen',2,4],['cushion',3,4,'incenseOath'],['cushion',5,4],['armchair*',3,2],['armchair*',5,2],
@@ -464,6 +506,7 @@ export function buildInterior(place,door,seed,{board,hash,hill,prop,reserve,fini
     // The fixed 11×11 envelope preserves the camera and route map. Only
     // tiles inside the actual walls can be reached, including on resume.
     for(let x=1;x<=9;x++)for(let y=1;y<=9;y++)if(x>cols||y>rows||outline&&!within(outline,x,y))reserve(g,at(x,y));
+    for(const [x,y]of variant?.footprint||[])reserve(g,at(x,y));
     hill(g,{role:'exit',key:'#door',x:entry[0],y:entry[1],kind:'threshold',name:'出门'});
     const spare=()=>{
         const choices=[];
@@ -502,7 +545,8 @@ export function buildInterior(place,door,seed,{board,hash,hill,prop,reserve,fini
     // goes on a nearby stool's square so neither state changes the route.
     const host=g.spots.find(s=>s.role==='stop');
     const meeting=['ready','active','side'].includes(host?.stop?.status);
-    for(const [normal,x,y,beside]of groups){
+    const furnishing=identity==='150.2'&&host?.kind==='speaker'?[...groups,['snack*',4,3]]:groups;
+    for(const [normal,x,y,beside]of furnishing){
         if(g.blocked(x,y)||x===g.start.x&&y===g.start.y)continue;
         const p=prop(g,x,y,normal.replace('*',''));
         p.indoor=true;p.flip=normal.endsWith('*');
@@ -514,7 +558,12 @@ export function buildInterior(place,door,seed,{board,hash,hill,prop,reserve,fini
         dress(p,piece,identity,host?.kind==='speaker');
     }
     if(place.id==='anxi')prepareManor(g,host);
+    if(theme==='feast')prepareGathering(g,host);
+    if(theme==='fieldHall')prepareAudience(g,host);
+    if(identity==='146.1'||identity==='157.3')prepareBirthday(g,host);
     if(identity==='156.3')prepareWen(g,host);
+    if(identity==='153.4')prepareLodge(g,host);
+    if(identity==='150.2')preparePractice(g,host);
     if(!g.connected())throw new Error('厅内通道受阻 '+door.key+' '+theme);
     return finish(g);
 }

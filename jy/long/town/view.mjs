@@ -244,7 +244,7 @@ export class TownView extends Scene {
             const id=q.key||[q.arch||q.kind,q.design||gateway(q,g.place.id),!!q.flip,!!q.flag,(q.seed>>>0)%(varied?9:3)].join('/');
             // A completed chapter can change the building or its sign.
             const key=this.visit&&q.key?JSON.stringify([id,q.kind,q.arch,q.design,q.flip,q.house,q.large,
-                q.seed,q.name,q.role,q.tint,q.flag,q.stop?.biome]):id;
+                q.seed,q.name,q.role,q.tint,q.flag,q.stop?.biome,q.key==='157.3'&&q.stop?.status==='done']):id;
             if(!this.cache.has(key)){
                 const wagon=q.kind==='cart'&&g.place.id==='anxi';
                 const variation=(q.seed>>>0)%3;
@@ -365,7 +365,7 @@ export class TownView extends Scene {
         sun.addColorStop(0,this.paintLight[0]);sun.addColorStop(1,this.paintLight[1]);
         c.fillStyle=sun;c.fillRect(0,0,w,h);
         if(g.world.interior){
-            if(!g.world.interior.light){c.fillStyle='#10214297';c.fillRect(0,0,w,h)}
+            if(!g.world.interior.light){c.fillStyle=g.world.interior.ashes?'#4639471f':'#10214297';c.fillRect(0,0,w,h)}
             for(const q of g.world.props){
                 if(!['hearth','brazier','lantern'].includes(q.kind))continue;
                 const a=this.screen(q),flame=q.kind!=='lantern';

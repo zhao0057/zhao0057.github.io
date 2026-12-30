@@ -2,6 +2,10 @@
 // in walk order, so a table always occludes the feet on its back side.
 import {makeCanvas,shade,image} from '../art/cast.mjs';
 import {random} from '../roam/terrain.mjs';
+import {gatheringFloor} from './gatherings.mjs';
+import {ashFloor} from './banquet-halls.mjs';
+import {lodgeFloor} from './beast-lodge.mjs';
+import {yardLight} from './palace-practice.mjs';
 import {wenFloor} from './wen-hall.mjs';
 import {manorPlate} from './iron-manor.mjs';
 import {court as sparring} from './court.mjs';
@@ -639,7 +643,7 @@ export function chamber(world){
         }
     }
     const carpetPlan=({
-        scrollRoom:[2.85,2.47,5.31,6.14,'#943829bf'],fieldHall:[3.71,2.15,6.28,8.1,'#3c6065b5'],moonLoft:[2.45,3.61,5.51,6.92,'#823848bd'],wan:[2.6,3.72,9.1,6.28,'#8b241ccc'],yamen:[2.2,3.9,9.24,6.1,'#79261ad9'],
+        scrollRoom:[2.85,2.47,5.31,6.14,'#943829bf'],fieldHall:[3.71,2.15,6.28,8.1,'#3c6065b5'],moonLoft:[2.45,3.61,5.51,6.92,'#823848bd'],wan:world.interior.identity==='146.1'?[2.6,3.72,9.1,6.28,'#13504aea']:[2.6,3.32,9.1,6.68,'#8b241ccc'],yamen:[2.2,3.9,9.24,6.1,'#79261ad9'],
         camp:[2.26,2.26,7.74,7.74,'#854235a1'],palace:[3.18,1.93,6.82,9.1,'#9b2118ab'],
         court:[1.82,2.43,6.75,5.57,'#21504dc4'],reception:[3.72,2.65,6.28,9.1,'#244d49cd'],
         shrine:[3.56,1.38,6.44,4.62,'#ae6e2baa'],memorial:[.85,3.62,3.76,6.38,'#a76625ad'],
@@ -650,8 +654,18 @@ export function chamber(world){
         woven(c);
         box(4.25,7.61,5.75,9.52,'#8a3828','#40251e',3);
         for(const j of [4.35,5.65])wide(j,7.61,j,9.52,'#c49a5f',3);
+    }else if(style==='night-feast'){
+        lodgeFloor(c,world,{box,floor});
+    }else if(style==='leather'){
+        yardLight(c,{box,floor},r);
     }else if(style==='practice'){
         wenFloor(c,world,{box,floor},r);
+    }else if(style==='brothers'||style==='tournament'){
+        gatheringFloor(c,world,{box,floor});
+    }else if(world.interior.lightFloor){
+        world.interior.lightFloor(c,world,{box,floor,wide,material});
+    }else if(world.interior.ashes){
+        ashFloor(c,{floor,box});
     }else if(carpetPlan){
         const [x,y,u,v,wash]=carpetPlan;
         box(x,y,u,v,material('rug',.66),ink,3.6);box(x,y,u,v,wash,'#cba66b',2.1);
@@ -669,7 +683,7 @@ export function chamber(world){
             }
         }
     }
-    const mat=({wrestling:[2.61,2.15,6.65,5.41],bambooHut:[2.83,3.74,5.22,6.39],market:[2.5,5.5,6.4,8.7],countryInn:[3.5,6.9,7.65,8.85],teahouse:[1.39,5.63,4.6,8.4],
+    const mat=({bambooHut:[2.83,3.74,5.22,6.39],market:[2.5,5.5,6.4,8.7],countryInn:[3.5,6.9,7.65,8.85],teahouse:[1.39,5.63,4.6,8.4],
         inn:[1.49,5.8,4.65,8.4],village:[2.78,2.75,5.52,5.68],fireside:[2,2.2,4.3,5.84],backInn:[.92,1.46,2.67,4.67],
         maskshop:[3.28,2.15,5.18,5.05],pavilion:[1.82,2.53,4.35,5.53],barge:[2.5,2.45,5.7,5.63]})[theme];
     if(mat){
@@ -678,9 +692,14 @@ export function chamber(world){
         for(let k=y+.075;k<v;k+=.08)wide(x+.04,k,u-.04,k,Math.round(k*12.5)%3?'#e4c77e66':'#7153379c',1.4);
         for(const k of [x+.08,u-.08])wide(k,y,k,v,'#53664aaa',4);
     }
-    if(style!=='practice'&&!swords&&!camp&&!closed&&theme!=='ironhall'){
+    if(!world.interior.lightFloor&&!['practice','leather','night-feast','brothers','tournament'].includes(style)&&!swords&&!camp&&!closed&&theme!=='ironhall'){
         // No window pattern against the unpierced west wall.
-        if(theme==='westStudy'){
+        if(world.interior.ashes){
+            const [a,b]=floor(5.2,1.86);
+            shade(c,a,b,258,87,.39,.46,'196,214,208');
+        }else if(theme==='wan'){
+            for(const x of [2,4,6])shade(c,...floor(x,1.89),102,63,.28,0,'254,185,87');
+        }else if(theme==='westStudy'){
             shade(c,...floor(4,4.35),238,130,.42,0,'255,173,74');
             for(let i=0;i<9;i++)box(4.71+i*.23,.59,4.89+i*.23,2.46,'#c6e3fa31');
             for(const q of world.props)shade(c,...floor(q.x,q.y),67,22,.39);

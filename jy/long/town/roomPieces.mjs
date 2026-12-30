@@ -530,7 +530,7 @@ function tigerSeat(k){
     k.bowl(30,0,25,6);
     return [81,42];
 }
-function ewer(k,x,y,z){
+export function ewer(k,x,y,z){
     const {c,p,path,oval,pit}=k,[u,v]=p(x,y,z);
     pit(x,y,z,11);
     oval(u,v-13,10,6.6,null,ink,4.2);
@@ -540,7 +540,7 @@ function ewer(k,x,y,z){
         [u+10,v-14,u+8,v-4,u+6,v],[u,v+3,u-6,v]],fade(c,u-7,v,u+7,v,'#718680','#faf3d1','#c0c8ab'),ink);
     oval(u,v-20,5.5,2.45,'#d7dabf',ink);oval(u,v-23,2.45,2.55,'#dca351',ink,.85);
 }
-function course(k,x,y,z,r,food,n){
+export function course(k,x,y,z,r,food,n){
     const {p,pit,oval}=k;
     const [u,v]=p(x,y,z);
     pit(x,y,z,r*1.35);
@@ -565,7 +565,7 @@ function towerTray(k){
 }
 // Guests appear only for the assembly. Anonymous backs are drawn in the
 // same cached stamp as their seats, never promoted to clickable actors.
-function guest(k,x,y,index){
+export function guest(k,x,y,index){
     const {c,p,path,oval,line,pit}=k;
     const [u,v]=p(x,y),q=index%5;
     const [mid,hi,low]=[
@@ -702,23 +702,6 @@ function wineGourd(k){
     for(const [x,y]of [[12,-26],[-15,12],[2,28],[13,8]])bowl(x,y,31,9.7,'#eba726');
     return [80,63];
 }
-function gameFeast(k){
-    const {stand,rod,bowl,oval,poly,p,line}=k;
-    stand(30,52,39,elm);
-    ewer(k,-14,-36,39);
-    for(const [x,y]of [[11,-35],[-20,-9],[19,12],[-15,35]])bowl(x,y,40,6.5);
-    for(const x of [-24,24])rod([x,9,39],[x,34,39],'#48281b',2);
-    course(k,6,32,40,13,['#bc5e2a','#d48842','#b17832'],6);
-    course(k,-9,14,40,11,['#d3b673','#719544','#c0643b'],6);
-    const [x,y]=p(4,-11,40);
-    oval(x,y,24,11,'#818374',ink);oval(x,y-2,24,10,'#eae0b8',ink,.92);
-    for(let i=0;i<8;i++)oval(x+19*Math.sin(i*.785),y-3+6*Math.cos(i*.785),4,2,'#7b9c49',ink,.65);
-    line([x-1,y-7],[x+13,y-19],ink,6.3);line([x-1,y-7],[x+13,y-19],'#eac783',4.3);
-    for(const a of [11,15])oval(x+a,y-19,2.6,2,'#ffe6ad',ink,.79);
-    oval(x-3,y-9,16,8.6,'#8e3b19',ink,1.4,-.36);
-    for(let i=-1;i<=1;i++)line([x-7+i*5,y-10-i*2],[x-3+i*5,y-6-i*2],'#dc8141',1.7);
-    return [61,77];
-}
 function incenseOath(k){
     const {c,p,box,rod,line,path,oval,stand,lamp,pit}=k;
     stand(26,54,41,blackwood);
@@ -749,8 +732,8 @@ function incenseOath(k){
     return [100,72];
 }
 Object.assign(pieces,{
-    '148.1':clayPot,'155.6':wineGourd,'153.4':gameFeast,'150.s1.2':incenseOath,
-    twinPillows:k=>bed(k,'twins'),silverMedicine,meatStove,gameFeast,incenseOath
+    '148.1':clayPot,'155.6':wineGourd,'150.s1.2':incenseOath,
+    twinPillows:k=>bed(k,'twins'),silverMedicine,meatStove,incenseOath
 });
 
 function coolBed(k){

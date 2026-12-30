@@ -242,6 +242,9 @@ function drawFrame(t){
     }
     nameSync(!!(flags&2));
     journey?.sync(t,flags);
+    // An arriving step can reveal a nearby object in this very frame. Let
+    // the scene refresh before deciding between it and the native action.
+    input.finishInspection();
 }
 function loop(t){
     if(!playing)return;
