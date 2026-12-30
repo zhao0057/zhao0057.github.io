@@ -1,0 +1,64 @@
+// Script-specific stages for locations whose terrain alone was misleading.
+// Navigation and story ids remain owned by Ground and the caller's spec.
+export function crossings(p,room,yard){
+    return {
+        '152-4':yard('timber',[
+            p('whiteflag',5,1,1.12),p('blackflag',3,6,-1),p('greenflag',10,1),p('hooves',7,4),p('hooves',9,4),p('wheelmark',8,4),
+            p('shields',9,2,-.86),p('shields',2,3,.84),p('spearwall',2,5,-.88),p('ropes',1,1),p('ropes',11,6)
+        ],{stage:'crossing',time:'night',size:[13,6],start:[10,5],sites:[[8,3],[5,2],[4,5]],focus:['shields','whiteflag','blackflag']}),
+        '152-5':room('jade',[
+            p('jadebed',5,4,1.14),p('parchment',4,8),p('blades',8,5),p('darts',8,3),p('bamboobook',2,6),p('torch',2,3),
+            p('torch',9,2),p('lampstand',3,7,.8)
+        ],{stage:'jadechamber',pave:'stone',time:'day',size:11,start:[8,8],sites:[[9,5],[5,5],[5,8]],focus:['blades','jadebed','parchment']}),
+        '15202-2':yard('sand',[
+            p('glassrock',3,3,1.4),p('glassrock',5,1,-1.2),p('glassrock',8,2,1.08),p('glassrock',1,6,-1.28),p('glassrock',2,9,.84),
+            p('hooves',5,7),p('hooves',6,7),p('hooves',7,8),p('hooves',8,10),p('stone',4,6),p('rock',9,5),
+            p('snowgrass',5,8),p('snowgrass',8,3),p('snowgrass',4,4),p('snowgrass',9,8)
+        ],{stage:'farewell',time:'late',climate:'desert',sites:[[8,5],[6,4],[4,7]]}),
+        '14902-1':yard('grass',[
+            p('feltTent',4,4,1.18),p('feltTent',2,9,.87),p('feltTent',9,2,-.87),p('woodpile',2,6),p('hooves',8,7),
+            p('ropes',8,4),p('snowgrass',5,9),p('snowgrass',5,8),p('stone',6,3),p('woodpile',11,3)
+        ],{stage:'felt',time:'late',climate:'desert',sites:[[8,5],[6,4],[4,7]]}),
+        '149-5':yard('cave',[
+            p('irondoor',5,3,1.46),p('boulder',3,2,1.48),p('boulder',7,3,1.49),p('boulder',9,3,1.55),
+            p('torch',4,4),p('rock',9,7),p('stone',10,4),p('rock',1,7),p('hooves',9,6),p('hooves',6,7)
+        ],{stage:'gaochang',time:'night',sites:[[9,5],[5,4],[4,7]],focus:['hooves','irondoor','']}),
+        '149-6':room('oldtemple',[
+            p('column',2,4),p('column',6,2),p('column',2,8),p('column',9,2),p('column',2,10),p('porcelain',7,3),
+            p('crock',5,3),p('crock',7,2),p('scrolls',3,8),p('zither',4,4),p('torch',4,2)
+        ],{stage:'relics',time:'night',pave:'shale',sites:[[8,3],[5,4],[4,8]],focus:['','zither','scrolls']}),
+        '146-2':room('dungeon',[
+            p('irondoor',8,1,-1),p('straw',2,8),p('straw',3,5),p('straw',7,4),p('crock',9,2),
+            p('yellowroses',.5,7.5),p('chain',5,7),p('chain',4,7)
+        ],{stage:'roses',time:'night',pave:'shale',sites:[[7,5],[2,7],[5,8]],focus:['','yellowroses','chain']}),
+        '15102-2':room('iron',[
+            p('ironbed',7,3),p('irondoor',1,5),p('dish',3,5),p('chain',7,5),p('chain',6,6),p('chain',5,6),p('crock',1,8),
+            p('lampstand',5,2),p('straw',3,7)
+        ],{stage:'captive',time:'night',pave:'shale',sites:[[8,3],[3,4],[2,6]],focus:['ironbed','dish','irondoor']}),
+        '147-8':yard('sand',[
+            p('gatehouse',3,3,-1),p('shields',3,7),p('shields',3,9),p('shields',9,3,-1),
+            p('spearwall',6,3,-1),p('spearwall',3,5),p('spearwall',8,2),p('hooves',7,8),p('hooves',7,6),
+            p('drum',1,5),p('drum',5,1),p('bannerstand',11,2,-1),p('bannerstand',1,8),p('bannerstand',1,10)
+        ],{stage:'yanmen',time:'late',wall:'fort',sites:[[9,4],[7,3],[4,8]],focus:['shields','spearwall','']}),
+        '147-4':yard('cave',[
+            p('emptycliff',4,3,1.72),p('emptycliff',6,2,1.13),p('emptycliff',2,5,1.29),p('pine',8,4),
+            p('boulder',9,3,1.34),p('pine',3,8),p('stone',3,6),p('bush',6,5)
+        ],{stage:'barecliff',time:'late',sites:[[9,5],[6,4],[4,6]],focus:['','','emptycliff']}),
+        '147-5':yard('slate',[
+            p('willow',1,5,-1.22),p('willow',1,1,1.42),p('willow',12,6,.95),p('lotus',2,0),p('lotus',5,7),
+            p('lotus',6,7),p('lotus',10,0),p('lotus',3,0),p('lotus',2,7)
+        ],{stage:'bluestone',time:'moon',size:[12,6],start:[10,4],sites:[[8,2],[5,3],[4,5]]}),
+        '153-2':yard('cave',[
+            p('mossfoot',8,4,1.16),p('mossfoot',9,2,-1.29),p('mossfoot',6,2,-1.1),p('swordtomb',4,5,1.19),
+            p('stone',6,3),p('stone',3,8),p('pine',2,7),p('boulder',9,8),p('bush',3,6)
+        ],{stage:'swordgrave',time:'late',sites:[[8,5],[5,5],[4,7]],focus:['mossfoot','','swordtomb']}),
+        '15302-1':yard('cave',[
+            p('pine',3,3),p('pine',7,2),p('pine',1,7),p('pine',9,4),p('mossfoot',4,2),p('carving',4,5),
+            p('boulder',3,8,1.1),p('redflower',5,6),p('paperfold',5,7),p('stone',5,4),p('bush',7,5)
+        ],{stage:'herb',time:'moon',sites:[[8,4],[5,5],[6,7]],focus:['','redflower','paperfold']}),
+        '15302-2':yard('cave',[
+            p('pine',3,3),p('pine',7,2),p('pine',1,7),p('pine',9,4),p('mossfoot',4,2),p('carving',4,5),
+            p('boulder',3,8,1.1),p('stone',5,4),p('bush',7,5),p('leaves',3,6),p('leaves',2,9)
+        ],{stage:'coldpool',time:'moon',sites:[[5,5],[7,4],[5,8]],focus:['carving','','']}),
+    };
+}
