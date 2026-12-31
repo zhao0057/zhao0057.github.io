@@ -47,9 +47,17 @@ h1:after{content:"重\A制";white-space:pre;display:inline-block;position:absolu
 
 
 button.minor{font-size:var(--small);padding:.3rem .64rem;min-height:1.55rem;color:#ead7af}
-.confirm{width:min(26rem,91vw);padding:1.8rem;text-align:center}
-.confirm h2{font-size:1.55rem;line-height:1.5}.confirm p{color:#e7dcc5;margin-top:.45rem;line-height:1.6;font-size:.96em}
-.confirm .row{margin-top:1.4rem}.confirm button{flex:1;min-height:2.65rem}
+.confirm{width:min(26rem,91vw);padding:1.8rem;text-align:center;max-height:calc(100% - 20px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+.confirm h2{font-size:min(1.55rem,7vw);line-height:1.5;text-wrap:balance;line-break:strict;overflow-wrap:anywhere}.confirm p{color:#e7dcc5;margin-top:.45rem;line-height:1.6;font-size:.96em}
+.confirm .row{margin-top:1.4rem;align-items:stretch;gap:max(12px,.6rem)}
+.confirm .row button{flex:1;min-height:max(44px,2.65rem);padding-inline:.5em}
+.branch h2{word-break:keep-all}
+/* Recap returns to this decision. Keep its whole hit area off the answer row. */
+.branch>.minor{display:flex;width:fit-content;margin:.8rem auto 0;min-height:max(44px,2rem);padding-inline:1.2rem}
+@media(max-height:320px){
+ .confirm .row{margin-top:.75rem}
+ .confirm h2{font-size:1.3rem;line-height:1.32}
+}
 .message{background:#081c211c}.message .panel{min-width:14rem;text-align:center;font-size:1.2rem;justify-content:center;padding:1rem 2.6rem 1rem 1.6rem}.itemimg{width:3.4rem;height:3.4rem;display:block;flex:none}
 .portrait{position:relative;overflow:hidden;width:6em;height:6em;aspect-ratio:1;flex:none;border:1px solid #b49969;background:radial-gradient(ellipse at 50% 20%,#977855,#473825);box-shadow:0 0 0 3px #14201c,0 0 0 4px #967a4b}
 .portrait img{width:100%;display:block;position:absolute;left:50%;top:0;transform:translateX(-50%)}

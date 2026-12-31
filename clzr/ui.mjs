@@ -152,7 +152,8 @@ export class UI{
     return new Promise(resolve=>{
       const choose=()=>{
         const recap=this.history?.length?button('recap','回看对话','minor'):'';
-        const html='<h2>'+esc(question)+'</h2><div class="row answers">'+
+        const title=esc(question).replace(/([。，])(?=.)/g,'$1<wbr>');
+        const html='<h2>'+title+'</h2><div class="row answers">'+
           button('back',esc(reject))+button('yes',esc(accept),'strong')+'</div>'+recap;
         this.show(wrap(html,'confirm branch'),k=>{
           if(k==='recap')return this.recap(choose);
