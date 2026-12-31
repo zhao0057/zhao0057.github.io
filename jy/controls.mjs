@@ -89,15 +89,21 @@ function padShow(){
     el('toggle-pad').hidden=phone;
     el('toggle-pad').textContent=padOn?'隐藏屏幕按键':'显示屏幕按键';
 }
-let speedInBattle=false;
+let speedInBattle=false,speedOnWorld=false,townToolbar=false;
+function readSpeed(){
+    if(ctx.combat)return ctx.api.DoubleBattle()?2:1;
+    if(speedOnWorld&&!townToolbar)return ctx.api.WorldPace();
+    return ctx.api.DoubleWalk()?2:1;
+}
+function nextSpeed(n){return n===1?2:n===2&&speedOnWorld&&!townToolbar&&!ctx.combat?4:1;}
 function showSpeed(){
     speedInBattle=ctx.combat;
-    const b=el('move-speed'),fast=speedInBattle?ctx.api.DoubleBattle():ctx.api.DoubleWalk();
-    const kind=speedInBattle?'战斗':'移动';
-    b.textContent=fast?'2×':'1×';
-    b.title=kind+(fast?'速度 2×，点按恢复 1×':'速度 1×，点按切换到 2×');
-    b.setAttribute('aria-label','两倍'+kind+'速度');
-    b.setAttribute('aria-pressed',String(fast));
+    const b=el('move-speed'),n=readSpeed(),next=nextSpeed(n);
+    const kind=speedInBattle?'战斗':speedOnWorld&&!townToolbar?'大地图':'移动';
+    b.textContent=n+'×';
+    b.title=kind+'速度 '+n+'×，点按'+(next===1?'恢复':'切换到')+' '+next+'×';
+    b.setAttribute('aria-label',b.title);
+    b.setAttribute('aria-pressed',String(n!==1));
 }
 function showSound(){
     const mode=ctx.api.SoundMode();
@@ -202,10 +208,15 @@ export function install(host){
             up(e.pointerId);b.classList.remove('held');
         });
     }
+    window.addEventListener('jy:town-tools',e=>{
+        townToolbar=e.detail;
+        if(ctx.api)showSpeed();
+    });
     el('move-speed').onclick=()=>{
         if(!ctx.active||(!ctx.walking&&!ctx.combat)||panel.open)return;
         // This is a mode switch. Keep the current route and held keys.
         if(ctx.combat)ctx.api.SetDoubleBattle(!ctx.api.DoubleBattle());
+        else if(speedOnWorld&&!townToolbar)ctx.api.SetWorldPace(nextSpeed(readSpeed()));
         else ctx.api.SetDoubleWalk(!ctx.api.DoubleWalk());
         showSpeed();ctx.mark();wake();screen.focus({preventScroll:true});
     };
@@ -255,7 +266,10 @@ export function install(host){
         if(value!==1&&value!==2||ctx.api.DoubleWalk()===(value===2))return;
         ctx.api.SetDoubleWalk(value===2);showSpeed();ctx.mark();
     },sync(flags,now){
-        if(speedInBattle!==ctx.combat)showSpeed();
+        // The native frame encodes scene number + 1 in bits 16..23.
+        // Only a freely traversable world frame has map zero and bit 4.
+        const world=ctx.walking&&!(flags&0xff0000);
+        if(speedInBattle!==ctx.combat||world!==speedOnWorld){speedOnWorld=world;showSpeed();}
         hand.sync(flags,now,padOn||document.body.classList.contains('phone-mode'));
     },start(){padShow();showSpeed();wake();screen.focus({preventScroll:true});}};
 }

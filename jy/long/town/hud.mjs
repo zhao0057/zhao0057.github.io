@@ -164,6 +164,16 @@ export class TownHUD{
             if(e.altKey||e.metaKey||e.ctrlKey||e.isComposing||!this.host.isConnected)return;
             if(!g.open){
                 if(g.natural){
+                    if(e.code==='F2'&&g.ctx.lens){
+                        e.preventDefault();e.stopImmediatePropagation();
+                        if(this.scene&&!e.repeat){
+                            const {zoom,label}=g.ctx.lens(true);
+                            this.scene.magnify(zoom);
+                            if(label)g.note(label);
+                            hover(null);
+                        }
+                        return;
+                    }
                     const hot={KeyI:'pack',KeyB:'pack',KeyJ:'bag',Escape:'team',F1:'settings',KeyM:'map',Backspace:'leave'};
                     if(hot[e.code]||e.code==='KeyH'){
                         e.stopImmediatePropagation();e.preventDefault();
@@ -269,7 +279,7 @@ export class TownHUD{
                 if(!g.open){this.release?.();g.cancel();g.complete(action)}
                 break;
             case 'bag':this.release?.();g.satchel();break;
-            case 'speed':g.speed=g.speed===2?1:2;g.ctx.setSpeed?.(g.speed);if(!g.natural)g.sound(1);break;
+            case 'speed':g.speed=g.speed===2?1:2;g.ctx.setSpeed?.(g.speed);break;
             case 'map':this.command('notes');break;
             case 'leave':this.command('leave');break;
             case 'focus':this.scene.refocus();if(g.goalHint)g.select(g.goalHint);break;
@@ -335,7 +345,7 @@ export class TownHUD{
             if(!this.chart)this.planCanvas.addEventListener('click',e=>{
                 const r=this.planCanvas.getBoundingClientRect();
                 const q=mapPick(this.planHits,at(e.clientX-r.left,e.clientY-r.top));
-                if(q){g.mapIndex=g.sites.indexOf(q);this.plan();g.sound(1)}
+                if(q){g.mapIndex=g.sites.indexOf(q);this.plan()}
             });
             this.plan();
         }else if(kind==='archive'){

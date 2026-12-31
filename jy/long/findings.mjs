@@ -7,7 +7,7 @@ const editable=e=>e.composedPath().some(n=>n.matches?.('input,select,textarea,[c
 const stop=e=>{e.preventDefault();e.stopImmediatePropagation()};
 const cursorOf=e=>({x:e.clientX,y:e.clientY});
 
-export function installFindings({api,host,read,enter,cue=()=>{},speed=()=>1}){
+export function installFindings({api,host,read,enter,speed=()=>1}){
     const canvas=host?.querySelector('#game');
     if(!canvas||!api?.LongScene||!api.LongPoint)return empty;
     const ui=badges(host),events=new AbortController(),{signal}=events;
@@ -85,9 +85,7 @@ export function installFindings({api,host,read,enter,cue=()=>{},speed=()=>1}){
         let result;
         try{result=enter(m[0],site.key)}
         catch(err){busy=false;throw err}
-        Promise.resolve(result).then(ok=>{
-            if(!signal.aborted&&ok)cue('open');
-        }).catch(err=>console.error('未能调查此处',err)).finally(()=>{
+        Promise.resolve(result).catch(err=>console.error('未能调查此处',err)).finally(()=>{
             busy=false;readAt=0;lastTile=-1;
         });
     }

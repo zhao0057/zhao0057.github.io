@@ -98,7 +98,6 @@ export class Expedition {
         this.kind=this.natural?'field':spec.kind;
         this.rank=clamp(ctx.rank|0,0,5);
         this.signal=ctx.signal;
-        this.cue=ctx.cue;
         this.speed=ctx.speed===2?2:1;
         this.onFound=ctx.onFound;
         this.world=venue(spec)||new Ground(spec);
@@ -187,9 +186,6 @@ export class Expedition {
     note(text,life=2.25){
         this.notice={text,until:this.now+life};
     }
-    sound(n=0){
-        try{this.cue?.(2,n)}catch{ /* sound is optional on suspended mobile tabs */ }
-    }
     ping(p,style='gold'){
         this.sparks.push({...copy(p),style,at:this.now});
     }
@@ -245,7 +241,6 @@ export class Expedition {
             this.note('行迹暴露，先退一步。已查的线索仍在。',2.95);
             this.ping(this.hero,'alarm');
             this.cancel();
-            this.sound(4);
             this.justCaught=true;
         }
     }
@@ -343,7 +338,7 @@ export class Expedition {
         const route=[copy(this.hero),...path];
         if(this.natural){
             this.guide=route;this.lightUntil=this.now+5.5;
-            this.sound(0);return;
+            return;
         }
         if(this.kind==='search'&&!this.visible(dest)){
             const reduced=[copy(this.hero)];
@@ -361,13 +356,11 @@ export class Expedition {
             this.note(dest===this.goal?'线索已齐，沿指引离开。':this.world.canReach(this.hero,dest)?'近在身边，按「'+this.action+'」。':'沿金色虚线前行。');
         }
         this.ping(this.hero,'scan');
-        this.sound(0);
     }
     call(){
         this.called=this.now;
         this.ping(this.hero,'ally');
         this.note(distance(this.hero,this.ally)>1.7?'正在赶上来，稍等。':'已在身旁。',1.35);
-        this.sound(0);
     }
     actionKey(){
         if(this.frozen)return;
@@ -442,16 +435,15 @@ export class Expedition {
         if(q.person)q.person.dir=[-aim.x,-aim.y];
         if(q===this.goal){
             this.arrival={time:this.now};
-            this.sound(0);this.ping(q);return;
+            this.ping(q);return;
         }
         if(this.kind==='order'&&!q.done&&q!==this.next){
             this.ping(q,'alarm');
             this.note('这处稍后再看，先查「'+this.next.title+'」。');
             this.guide=[copy(this.hero),...(this.world.path(this.hero,this.next,true)||[])];
             this.lightUntil=this.now+3.5;
-            this.sound(4);return;
+            return;
         }
-        this.sound(0);
         this.panel('read',q);
     }
     panel(kind,site=null){

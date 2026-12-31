@@ -648,9 +648,6 @@ async function play(root,ctx={}){
             scene.release();shadow.replaceChildren()
             resolve({status})
         }
-        function tickSound(){
-            try{ctx.cue?.(2,0)}catch{}
-        }
         function message(s,span=3100){
             $('tip').textContent=s;$('tip').hidden=!s;until=performance.now()+span
         }
@@ -744,7 +741,7 @@ async function play(root,ctx={}){
             if(precise)marks++
             panel('held')
             copy(s.name,precise?'时机正好':'已记下',s.note,i===3?'辨先后':'续看')
-            draw();tickSound();focus($('next'))
+            draw();focus($('next'))
         }
         function pick(n){
             if(phase!=='order'||n<0||n>2||order[n]<found)return
@@ -757,7 +754,6 @@ async function play(root,ctx={}){
             mark.textContent='一二三'[found++]
             b.append(mark);b.disabled=true
             message('')
-            tickSound()
             if(found<3){
                 $('rank').textContent='已辨 '+found+' / 3'
                 focus($('cards').querySelector('button:not(:disabled)'))

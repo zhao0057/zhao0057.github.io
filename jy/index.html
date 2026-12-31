@@ -2,8 +2,8 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>金庸群侠传 · 加强版 · 天书新篇 · Web 1.0.2</title>
-<meta name="application-version" content="1.0.2">
+<title>金庸群侠传 · 加强版 · 天书新篇 · Web 1.0.3</title>
+<meta name="application-version" content="1.0.3">
 <script>
   const gameURL = new URL(location.href);
   if (!["extended", "classic"].includes(gameURL.searchParams.get("mode"))) {
@@ -41,7 +41,7 @@
     <button id="pack" type="button" title="物品　I" aria-label="物品"><svg viewBox="0 0 32 32"><path d="M11 11 8 5q4 2 7-1l3 2 6-1-4 6M11 11C8 13 4 17 4 23c0 7 24 7 24 0 0-6-5-11-8-12M10 11h12m-6 0 4 5 4-1m-8-4-3 6"/><circle cx="16" cy="22" r="3"/></svg></button>
     <button id="party" type="button" title="游戏菜单　Esc" aria-label="游戏菜单"><svg viewBox="0 0 32 32"><path d="M7 5h20v22H7q-3 0-3-3V8q0-3 3-3Zm2 0v22M4 10h5m-5 5h5m-5 5h5m5-9h8m-8 5h6m-6 5h8"/></svg></button>
     <button id="find" type="button" title="就近调查　E" aria-label="就近调查"><svg viewBox="0 0 32 32"><circle cx="14" cy="14" r="9"/><path d="m21 21 7 7M10 14h8m-4-4v8"/></svg></button>
-    <button id="move-speed" type="button" title="移动速度 1×，点按切换到 2×" aria-label="两倍移动速度" aria-pressed="false">1×</button>
+    <button id="move-speed" type="button" title="移动速度 1×，点按切换到 2×" aria-label="切换移动速度" aria-pressed="false">1×</button>
     <button type="button" id="edition" title="切到手机竖版" aria-label="切到手机竖版">
       <svg viewBox="0 0 28 28"><rect x="7" y="3" width="14" height="22" rx="2"/><path d="M12 21.5h4"/></svg>
       <span>竖版</span>
@@ -64,7 +64,7 @@
   </div>
 </div>
 <dialog id="panel" aria-labelledby="panel-title">
-  <header><h2 id="panel-title">江湖手记</h2><span class="web-version">Web 1.0.2</span><button id="close-tools" aria-label="关闭菜单">×</button></header>
+  <header><h2 id="panel-title">江湖手记</h2><span class="web-version">Web 1.0.3</span><button id="close-tools" aria-label="关闭菜单">×</button></header>
   <div class="options">
     <button data-key="F1">游戏设置</button>
     <button data-key="F11" id="full">全屏</button>
@@ -94,9 +94,11 @@
   <footer><b>开场</b>　点菜单选择，拖开再松手可取消。起名时可点「换个名字」。<br>
   <b>鼠标</b>　点地面行走，点人物交谈，点物件调查。长按跟随，右键停步或返回，滚轮调整镜头。<br>
   <b>触屏</b>　点地前往，摇杆按屏幕方向走，斜推可挪一格。双指缩放，滑动背包翻行。<br>
-  <b>战斗</b>　下令时点招式，或按 1 至 9 选招，0 选第十招。空格休息。选目标或方向时按回车或空格确认，Esc 返回。<br>
   <b>键盘</b>　方向键或 WASD 直走，按相邻两键斜走，回车确认，Esc 菜单，I 打开物品，E 就近调查。<br>
-  F1 设置　F2 镜头　F3 配乐与音效　F4 简繁</footer>
+  <b>队伍</b>　在人物状态、武学与装备里点上一位或下一位，或用 ← → 换人。Tab 切页，Esc 返回。<br>
+  <b>战斗</b>　点亮起的格子移动，点招式或按 1 至 9 选招，0 选第十招。下令时空格休息，选目标或方向时回车或空格确认，Esc 返回。<br>
+  <b>速度</b>　点右上角倍速切换。大地图最高 4×，场景行走和战斗最高 2×，各自记住上次选择。<br>
+  F1 设置　F2 镜头（含超远）　F3 配乐与音效　F4 简繁</footer>
 </dialog>
 <noscript>需要启用 JavaScript 和 WebGL 2 才能游玩。</noscript>
 <script type="module" src="./main.mjs"></script>

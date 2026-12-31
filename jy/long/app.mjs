@@ -65,6 +65,13 @@ export function installJourney({api,active,notify,pause,clear,lock,cue,drive,set
     const nav=document.createElement('nav');nav.id='jy-expeditions';nav.hidden=true;
     nav.setAttribute('aria-label','加强版行旅');nav.innerHTML=fieldHtml;stage.append(nav);
     const speed=()=>api.DoubleWalk?.()?2:1;
+    // The walkable additions borrow the same saved camera setting as the
+    // world. Only ask for the snapshot on entry or an explicit F2 press.
+    const lens=cycle=>{
+        if(cycle){api.Key(-2,true,false);api.Key(-2,false,false);}
+        const {prefs,notice}=JSON.parse(api.View());
+        return {zoom:prefs.Magnify,label:notice};
+    };
     let opened=false,saving=false,ready=false,epoch=-1,lastAt=-Infinity,lastSignature='',wasVisible=false;
     let finishPicker=null;
     let run=null,press=0,lastGuide=false,opening=0;
@@ -74,7 +81,7 @@ export function installJourney({api,active,notify,pause,clear,lock,cue,drive,set
         return s;
     };
     const allow=()=>!opened&&!saving&&active()&&!document.body.hidden&&!signal.aborted;
-    const field=installFindings({api,host:stage,cue,speed,
+    const field=installFindings({api,host:stage,speed,
         read:scene=>({stops:roomStops(info.state,run,scene)}),
         enter:(scene,key)=>{
             if(!ready||!allow())return false;
@@ -216,7 +223,7 @@ export function installJourney({api,active,notify,pause,clear,lock,cue,drive,set
         try{
             const {runJournal}=await import('./reader.mjs');
             if(!trip.signal.aborted)next=await runJournal(journal,{info,snapshot:s,page,place,encounterKey,position,
-                speed:speed(),setSpeed,cue,signal:trip.signal,
+                speed:speed(),setSpeed,lens,cue,signal:trip.signal,
                 battleSpeed:()=>api.DoubleBattle?.()?2:1,setBattleSpeed:n=>api.SetDoubleBattle?.(n===2),
                 nativeBattle:battles?.forJournal(journal,s,trip.signal),
                 mountTools:townTools({root:journal,stage,nav,tools,align,signal:trip.signal})});

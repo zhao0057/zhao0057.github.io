@@ -39,7 +39,7 @@ function rack(faces,hidden,known,wrong=-1,guess=false){
  }).join('')}</div>`;
 }
 const masksHelp=`<p>这是一次记脸游戏。先看清六张脸摆在哪儿，点「合上纸包」把脸翻过去。照提示依次点回三张脸。</p><p>随时可再看一眼。五钱银子是黄蓉当时花的，不会扣行囊里的钱。</p>`;
-const masksGame=({d,render,message,cue})=>{
+const masksGame=({d,render,message})=>{
  const faces=shuffled([0,1,2,3,4,5]),order=shuffled([0,3,...shuffled([1,2,4,5]).slice(0,1)]);
  const found=[];
  let study=true,peek=-1;
@@ -59,20 +59,20 @@ const masksGame=({d,render,message,cue})=>{
       study?btn('cover',found.length?'接着找':'合上纸包',true):btn('peek','再看一眼'));
  }
  function handle(op){
-    if(op==='cover'||op==='peek'){study=op==='peek';peek=-1;cue(3);draw();return}
+    if(op==='cover'||op==='peek'){study=op==='peek';peek=-1;draw();return}
     if(!op.startsWith('mask-')||found.length===order.length)return;
     const id=faces[Number(op.slice(5))];
     if(study){message(names[id]+'。'+['蓝靛眼，朱砂胡子。','浓眉黑髯。','额前一点红珠。','一副白胡子。','盔上有一道金锋。','弯角朝天。'][id]);return}
     if(id!==order[found.length]){
         peek=id;draw();message('这张是'+names[id]+'。再找找。',false);
     }else if(!found.includes(id)){
-        found.push(id);peek=-1;cue(3);draw();
+        found.push(id);peek=-1;draw();
     }
  }
  return {draw,handle};
 };
 const ghostHelp=`<p>透过小孔听见的说法并不一样。先照侯通海记住的颜色找脸，再选出沙通天起疑的缘由。</p><p>面具样式由画师设计。判官眼睛与胡须的颜色，正是侯通海记得最牢的两件事。</p>`;
-const ghostGame=({render,message,cue})=>{
+const ghostGame=({render,message})=>{
  const faces=shuffled([0,1,2,3,4,5]);
  let mode=0,miss=-1;
  function draw(){
@@ -92,10 +92,10 @@ const ghostGame=({render,message,cue})=>{
    if(!mode&&op.startsWith('mask-')){
      const id=faces[Number(op.slice(5))];
      if(id!==0){miss=id;draw();message('这张是'+names[id]+'，再看胡子和眼睛。',false);return}
-     miss=-1;mode=1;cue(3);draw();return;
+     miss=-1;mode=1;draw();return;
    }
    if(mode===1&&op==='color')message('师兄弟都见过那张脸。再想想他们各自动过什么手。',false);
-   if(mode===1&&op==='hands'){mode=2;cue(3);draw()}
+   if(mode===1&&op==='hands'){mode=2;draw()}
  }
  return {draw,handle};
 };
@@ -132,7 +132,7 @@ const wineStyle=`
  .panel.loud .ear:after{animation-delay:1.1s}@keyframes echo{0%{opacity:0;transform:scale(.94)}15%{opacity:.97}100%{opacity:0;transform:scale(1.85)}}}
 `;
 const wineHelp=`<p>隔壁阁子来了客人。点发亮的声纹，听清前后的三段话。其余两处也可以查看。</p><p>没有倒计时，所有对话都有文字。最后想一想，哪一句让郭靖又气又急？</p>`;
-function wineGame({render,message,cue}){
+function wineGame({render,message}){
  const words=[
     ['牙板','一阵牙板轻响。《望海潮》唱罢，完颜洪烈和杨康齐声喝彩。'],
     ['称呼','完颜洪烈问起柳永这首词的旧事。杨康请他细说，开口竟还叫他爹爹。'],
@@ -165,9 +165,9 @@ function wineGame({render,message,cue}){
        if(op==='panel-0'){message('廊边有人手执牙板，进了隔壁阁子。');return}
        if(op==='panel-2'){message('纸包还没拆，里头是答应带给老顽童的面具。');return}
        if(op!=='panel-1')return;
-       seen++;cue(3);draw();return
+       seen++;draw();return
     }
-    if(op==='call'){finished=true;cue(3);draw()}
+    if(op==='call'){finished=true;draw()}
     if(op==='poem')message('在说起南征以前，郭靖已经听得难受了。',false);
  }
  return {draw,handle};
@@ -234,7 +234,7 @@ function guide(p,t){
     }
  }
 }
-function stoveGame({render,message,cue,art,ctx}){
+function stoveGame({render,message,art,ctx}){
  let pos=start,t=0,returned=!!ctx.returning;
  const revisit=()=>render(still('hz-stove'),'第三十三回 · 来日大难','原来吃了四回',`<p class="lead">回想黄蓉问起那顿御膳，洪七公一口气报了好些菜名。光是心心念念的鸳鸯五珍脍，竟给他连吃了四次。</p><p>菜一碗碗地不见，厨子们当是狐狸作祟。等八名侍卫来捉狐狸，老叫化早就搬到梅树环绕的萼绿华堂养伤去了。</p>`,btn('again','重走宫墙')+done('记下后话'));
  const handle=op=>{
@@ -253,7 +253,7 @@ function stoveGame({render,message,cue,art,ctx}){
    if(!allowed.includes(q)){
       message(q===pos?'巡卫正在走近，换个位置。':!allowed.length?'路被堵住了，点「重来」再走。':'点相邻的金边砖，避开巡卫和红格。',false);return
    }
-   t++;pos=q;cue(3);draw();
+   t++;pos=q;draw();
  };
  function draw(){
     if(returned){revisit();return}

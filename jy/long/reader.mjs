@@ -161,13 +161,13 @@ function inputs(dom,signal,main,back,initial,fallthrough,taps){
  });
 }
 
-export async function runJournal(root,{info,snapshot:s,page='books',place=null,encounterKey=null,position=null,speed=1,setSpeed,battleSpeed,setBattleSpeed,cue,signal,mountTools,nativeBattle}){
+export async function runJournal(root,{info,snapshot:s,page='books',place=null,encounterKey=null,position=null,speed=1,setSpeed,lens,battleSpeed,setBattleSpeed,cue,signal,mountTools,nativeBattle}){
  const v=info.state;
  const person=escapeText(s.hero||'少侠');
  const okWorld=s.kind==='world';
  const where=okWorld?{x:s.x,y:s.y}:{x:s.worldX,y:s.worldY};
  const here=points.find(p=>near(p,s));
- const ctx=trait=>({...s,signal,cue,speed,mountTools,rank:totals(v).rank,trait,natural:true,
+ const ctx=trait=>({...s,signal,cue,speed,lens,mountTools,rank:totals(v).rank,trait,natural:true,
        setSpeed:next=>{if((next===1||next===2)&&speed!==next){speed=next;setSpeed?.(next)}}});
  const host=document.createElement('section');host.id='journey-reader';
  const dom=host.attachShadow({mode:'open'});
@@ -221,8 +221,6 @@ export async function runJournal(root,{info,snapshot:s,page='books',place=null,e
    const areas=[...surface.querySelectorAll('.scroll')];
    if(scroll&&scrollAt.has(scroll))scrollAt.get(scroll).forEach((y,i)=>{if(areas[i])areas[i].scrollTop=y});
    const key=await inputs(dom,signal,main,back,focus,exit,taps);
-   // Turning a page, backing up a line and browsing the journal are quiet.
-   if(!signal.aborted&&view==='choice'&&key.startsWith('pick-'))cue?.(2,0);
    if(scroll)scrollAt.set(scroll,areas.map(q=>q.scrollTop));
    return key;
  }

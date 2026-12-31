@@ -36,6 +36,29 @@ function crate(c,cell){
     c.restore();
   }
 }
+// The ship battle's solid cover has no loot interaction. A coil of
+// hawser around a short post fits the same low silhouette on the deck.
+function mooring(c){
+  for(let i=0;i<4;i++){
+    ellipse(c,0,-2-i*5,34-i,15,pigment);
+    ellipse(c,0,-3-i*5,33-i,14,i===3?'#d4a668':'#b98246');
+    for(let x=-23;x<=23;x+=5){
+      const y=11-i*5-x*x*.0075;
+      line(c,x,y-2,x+2,y,'#835133',1.1);
+    }
+  }
+  ellipse(c,0,-18,22,9,'#88562e');
+  ellipse(c,0,-19,21,8,'#c59457');
+  ellipse(c,0,-19,15,6,pigment);
+  c.lineCap='butt';
+  for(const [x,w,color] of [[0,23,pigment],[0,20,'#945334'],[-6,5,'#b9733f'],[7,6,'#663626']]){
+    line(c,x,-22,x,-41,color,w);
+  }
+  ellipse(c,0,-20,11,5,pigment);ellipse(c,0,-21,10,4,'#945334');
+  ellipse(c,0,-37,12,6,pigment);ellipse(c,0,-39,12,6,'#56565a');
+  ellipse(c,0,-42,12,6,pigment);ellipse(c,0,-43,11,5,'#dfa25d');
+  ellipse(c,-1,-43,7,3,'#ac673c');ellipse(c,-1,-43,5.6,2,'#e6b778');
+}
 function cage(c){
   panel(c,'#754632',pigment,2,0,-19,36,-1,0,17,-36,-1);
   for(let i=0;i<2;i++){
@@ -158,7 +181,11 @@ export function drawProp(ctx,x,y,opt={},tile=128){
       wood(ctx,-76,-171,76,-95,5.5);break;
     case 'cart':drop(39,16,33);width(1392,1.09,-20,1);break;
     case 'cage':drop(40,15,34);cage(ctx);break;
-    case 'chest':drop();width(opt.open?2035:pick(s,1303,1475,1747),.61);break;
+    case 'chest':
+      drop();
+      if(biome==='ship'&&!opt.open)mooring(ctx);
+      else width(opt.open?2035:pick(s,1303,1475,1747),.61);
+      break;
     case 'lantern':{
       const k=pick(s,1262,1321,1348,1349);
       drop(20,7,21);light(0,0,83,.26);

@@ -886,7 +886,6 @@ function visit(mode,root,ctx){
         let viewportW=0,viewportH=0,u=1,plateKey='',panel='',frame=0,timer=0;
         let scene,index=0,drag=null,hi=false,started=0,fromX=500,goalX=500,ms=0;
         const focus=el=>el.focus({preventScroll:true});
-        const sound=ok=>{try{ctx.cue?.(2,ok?0:1)}catch{ /* UI audio is optional. */ }};
         if(street)art.setAttribute('data-pan','');
         main.setAttribute('aria-label',def.title+' · '+def.label);
         $('h1').textContent=def.label;
@@ -986,7 +985,6 @@ function visit(mode,root,ctx){
         function dialog(type){
             drop();note();panel=type;
             const won=type==='won';
-            if(won)sound(true);
             const [heading,...paras]=won?endings[mode]:[
                 '怎样游览'+def.title, ...guides[mode],
                 '点画里的一处，或用下方按钮。键盘可按方向键选取，空格或回车确认，Esc 返回。'
@@ -1020,7 +1018,7 @@ function visit(mode,root,ctx){
                     pan((s.camera-p.x)*(aim-p.x)<0?p.x:aim);
                 }
             }
-            sound(false);queue();focus(main);
+            queue();focus(main);
         }
         function inspect(p,pointed=false){
             if(panel||signal.aborted)return;
@@ -1048,7 +1046,6 @@ function visit(mode,root,ctx){
                     return;
                 }
             }
-            if(j+1<steps[mode])sound(false);
             advance();
         }
         function hit(pos){

@@ -121,9 +121,8 @@ export function tour(root,ctx,d,extra,help,create){
        const q=s=>sh.querySelector(s);
        const pane=q('.pane'),art=q('.art'),story=q('main .text'),status=q('.status'),footer=q('main footer'),modal=q('.help');
        const enabled=()=>Array.from((modal.hidden?pane:modal).querySelectorAll('button:not(:disabled)')).filter(a=>a.offsetWidth>0&&!a.closest('[hidden]'));
-       const cue=n=>{try{ctx.cue?.(2,n)}catch{}};
        const focus=a=>a?.focus({preventScroll:true});
-       const message=(s,ok=true)=>{status.textContent=s;status.style.color=ok?'':'#ffb49b';cue(ok?3:1)};
+       const message=(s,ok=true)=>{status.textContent=s;status.style.color=ok?'':'#ffb49b'};
        const render=(body,step,title,copy,actions,note='',selection='')=>{
           const was=sh.activeElement?.matches(':focus-visible');
           const last=was&&sh.activeElement?.dataset?.op;
@@ -138,7 +137,7 @@ export function tour(root,ctx,d,extra,help,create){
           modal.hidden=!open;pane.inert=open;
           focus(open?q('[data-op=resume]'):restore?.isConnected?restore:el);
        };
-       const start=()=>{run++;current=create({art,render,message,cue,sh,ctx,signal,el,d});current.draw()};
+       const start=()=>{run++;current=create({art,render,message,sh,ctx,signal,el,d});current.draw()};
        const act=(op,e)=>{
           if(destroyed||!op)return;
           try{
@@ -150,7 +149,7 @@ export function tour(root,ctx,d,extra,help,create){
              if(op==='back'){exit();return}
              if(op==='help'){show(true);return}
              if(op==='done'){
-                if(el.hasAttribute('data-completed')){cue(3);exit('won')}
+                if(el.hasAttribute('data-completed')){exit('won')}
                 return;
              }
              if(op==='reset'){start();return}

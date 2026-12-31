@@ -268,7 +268,6 @@ export class Town{
             this.result.memory=object?'旧事 · '+object:'旧事';
         }
     }
-    sound(n){if(typeof this.ctx.cue==='function')this.ctx.cue(2,n)}
     get frozen(){return !!(this.open||this.result||this.now<this.lock)}
     cancel(){this.pending=null;this.path=[];this.guide=[];this.goalHint=null}
     note(text,seconds=1.85,near=false){this.notice=text;this.noticeNear=near;this.until=this.now+seconds}
@@ -277,7 +276,7 @@ export class Town{
         if(kind==='leave'&&this.world.room){this.returnStreet();return}
         if(kind==='leave'&&this.natural){this.cancel();this.complete('back');return}
         this.cancel();this.notice='';
-        this.open={kind,q};this.sound(1);
+        this.open={kind,q};
     }
     get visitor(){return this.open?.kind==='visit'&&canEnter(this.open.q.stop)}
     choose(){
@@ -370,7 +369,7 @@ export class Town{
         else if(q.role==='sign')this.panel('notes',q);
         else if(q.role==='light'){
             const light=this.world.interior;
-            if(light){light.light=!light.light;this.note(light.light?'掌灯':'调暗');this.sound(1)}
+            if(light){light.light=!light.light;this.note(light.light?'掌灯':'调暗')}
         }
         else if(q.role==='scenery'){
             // Physical details only. No chapter, discovery or inventory is
@@ -380,7 +379,7 @@ export class Town{
                 this.note(q.turn.text,3.7,true);
             }else if(q.link)this.enter(this.street.passage.get(q.link));
             else{
-                q.examined=true;this.note(q.text,3.45,true);this.sound(1);
+                q.examined=true;this.note(q.text,3.45,true);
             }
         }
         else if(q.role==='archive')this.panel('archive',q);

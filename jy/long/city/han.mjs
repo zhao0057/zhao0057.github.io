@@ -670,7 +670,6 @@ function play(root,ctx={}){
     who.addEventListener(type,fun,options)
     disposals.push(()=>who.removeEventListener(type,fun,options))
   }
-  const cue=(id=0)=>{try{ctx.cue?.(2,id)}catch{}}
   const focus=el=>el?.focus({preventScroll:true})
   const pins=eyes.map(e=>{
     const i=document.createElement('i')
@@ -805,13 +804,12 @@ function play(root,ctx={}){
     if(phase!=='find')return
     const j=(direction===1?order:[...order].reverse()).find(j=>direction*(eyes[j].x-dest)>43)
     pan(j==null?(direction<0?LX:RX):eyes[j].x)
-    cue()
   }
   function inspect(x=dest){
     if(phase!=='find')return
     const ev=eyes[idx]
     if(abs(x-ev.x)<=ev.w){
-      cue(3);screen('ask')
+      screen('ask')
     }else{
       pan(x)
       const j=eyes.findIndex(t=>abs(t.x-dest)<=t.w)
@@ -820,24 +818,22 @@ function play(root,ctx={}){
       $('message').classList.add('alert')
       caption($('message'),wrong+(dest<ev.x?'往右':'往左')+'找「'+ev.heading+'」。')
       if(mistakes>=2&&!$('hint'))button('hint','指路')
-      cue(1)
     }
   }
   function choose(j){
     if(phase!=='ask')return
     const ev=eyes[idx]
-    if(j===ev.guess){cue(3);screen('read')}
+    if(j===ev.guess){screen('read')}
     else{
       $('message').classList.add('alert')
       caption($('message'),ev.voices[j]+' 再想想，'+ev.ask)
-      $('person'+j).disabled=true;cue(1);focus(main);panel.scrollTop=0
+      $('person'+j).disabled=true;focus(main);panel.scrollTop=0
     }
   }
   function act(id){
     if(dead||!id)return
     if(id==='person0'||id==='person1'){choose(Number(id.at(-1)));return}
     if(id==='inspect'){inspect();return}
-    cue(id==='finish'?3:0)
     if(id==='next'){
       if(phase==='intro'){
         idx=0;screen(won?'review':'find')

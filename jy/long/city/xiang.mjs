@@ -291,8 +291,8 @@ function enter(root,ctx,index){
         if(previous?.isConnected)previous.focus?.({preventScroll:true});
         if(error)reject(error);else resolve({status});
     }
-    function cue(a=2,b=1){
-        if(!signal.aborted)try{ctx.cue?.(a,b)}catch{/* muted interface */}
+    function strike(id){
+        if(!signal.aborted)try{ctx.cue?.(1,id)}catch{/* muted interface */}
     }
     function card(type,title,paras,label,then){
         if(dialog||signal.aborted)return;
@@ -314,7 +314,7 @@ function enter(root,ctx,index){
         advance=closeCard;bind(close,advance);close.focus({preventScroll:true});paper.scrollTop=0;
     }
     function end(title,texts){
-        cue(2,0);card('won',title,texts,'完成',()=>finish('won'));
+        card('won',title,texts,'完成',()=>finish('won'));
     }
     function note(message,tone=''){
         guide.className='guide '+tone;guide.textContent=message;
@@ -330,10 +330,10 @@ function enter(root,ctx,index){
     }
     function sheet(){
         if(dialog||signal.aborted)return;
-        cue();card('help',mode.label,game.help,'继续');
+        card('help',mode.label,game.help,'继续');
     }
     const surface={
-        host,canvas,c,layout,dock,steps,stage,tray,keys,on,bind,mode,chapter,note,end,card,cue,signal,
+        host,canvas,c,layout,dock,steps,stage,tray,keys,on,bind,mode,chapter,note,end,card,strike,signal,
         scale:ctx.speed===2?1.55:1,still:matchMedia('(prefers-reduced-motion: reduce)').matches,
         width:1,height:1,dpr:1,images:{},invalidate,redraw,
         get paused(){return signal.aborted||dialog!==''||document.hidden||disrupted},
@@ -376,7 +376,7 @@ function enter(root,ctx,index){
     function start(){
         if(ready||dialog||signal.aborted)return;
         ready=true;layout.classList.add('inplay');host.focus({preventScroll:true});tray.replaceChildren();
-        cue();game.start();size();invalidate();
+        game.start();size();invalidate();
     }
     let onRelease=null;
     function key(e){
@@ -755,7 +755,7 @@ function wall(s){
             s.note('要推的是'+names[now()]+(now()===1?'间':'边')+'这架。看金带两端的箭头。','error');return;
         }
         if(!ready()){miss(p<.59?'木头尚够不着！':'迟了一步！');return}
-        s.cue(1,0);action='push';t=0;misses=0;
+        s.strike(0);action='push';t=0;misses=0;
         s.note(names[k]+'梯已离墙。'+(turn<2?'预备'+names[order[turn+1]]+'边。':'别处仍有敌兵登城！'),'good');
         sync();s.invalidate();
     }
@@ -767,14 +767,14 @@ function wall(s){
         }else if(!ready()){
             miss(p<.59?'弓还没拉足。':'已过了齐射的时机。');return;
         }else{
-            s.cue(1,4);action='volley';t=0;
+            s.strike(4);action='volley';t=0;
             s.note('羽箭齐发，城下援军上不来了。','good');
         }
         sync();s.invalidate();
     }
     function ignite(k){
         if(!s.playing||phase!==2||action||k<0||k>2||lit.has(k))return;
-        lit.add(k);s.cue(1,2);
+        lit.add(k);s.strike(2);
         if(lit.size===3){
             cancel();action='burn';t=0;s.note('一群江湖好手赶来接战，灰衣汉子忽然收掌。','good');
         }else s.note('还有'+(3-lit.size)+'处。火把划向没点着的梯子。','good');
@@ -813,7 +813,7 @@ function wall(s){
         for(const type of ['pointercancel','lostpointercapture'])s.on(b,type,e=>{if(touch?.id===e.pointerId)cancel()});
         s.on(b,'click',e=>{if(!e.detail){if(k<0)bow();else lane(k)}});
     }
-    function retryTurn(){if(action===''||action==='draw'){reset();s.cue()}}
+    function retryTurn(){if(action===''||action==='draw'){reset()}}
     function start(){
         for(let k=0;k<3;k++){
             const b=btn(s.stage,'lane','');
@@ -825,7 +825,7 @@ function wall(s){
         slow=btn(bar,'easy','从容');retry=btn(bar,'retry','重试此处');
         s.bind(slow,()=>{
             if(!s.playing)return;
-            easy=!easy;hold=false;sync();s.cue();
+            easy=!easy;hold=false;sync();
             if(phase===1&&action==='draw')s.note(easy?'白针会停在金带，再点一次放箭。':'白针已继续走，到金带再点一次。');
             else prompt();
             s.invalidate();
@@ -874,7 +874,6 @@ function wall(s){
             if(easy&&p>=.73){p=.73;hold=true}
             if(p>=1){miss('错过了！');return}
             if(!before&&ready()){
-                s.cue(2,3);
                 s.note(phase?'弓已拉足。松手或点放箭。':'正是时候！推'+names[now()]+(now()===1?'间':'边')+'这架。','good');
             }
             sync();
@@ -1102,7 +1101,7 @@ function formation(s){
         announce();sync();
     }
     function select(k){
-        picked=picked===k?-1:k;wrong=[];announce();sync();s.cue();
+        picked=picked===k?-1:k;wrong=[];announce();sync();
     }
     function assign(k,to){
         if(k<0||to<0||to>4)return;
@@ -1115,7 +1114,7 @@ function formation(s){
         flags[to]=k;
         // If dropping a new banner on an occupied seat, keep the displaced one
         // in hand. An on-board exchange is atomic and undoable in one step.
-        picked=from<0?prev:-1;wrong=[];s.cue(2,3);
+        picked=from<0?prev:-1;wrong=[];
         sync();announce();
     }
     function tap(i){
@@ -1127,7 +1126,7 @@ function formation(s){
         cancel();
         if(!history.length){picked=-1;wrong=[];announce();sync();return}
         const last=history.pop();flags=last.flags;picked=last.picked;
-        elapsed=1;moves=[];wrong=[];sync();s.cue();
+        elapsed=1;moves=[];wrong=[];sync();
         s.note('已回到上一步。'+(picked>=0?banner(picked)+'仍在手中。':lines[phase]));
     }
     function check(){
@@ -1143,14 +1142,12 @@ function formation(s){
             return;
         }
         if(phase===0){
-            s.cue(1,0);
             s.card('order','五方出城',[
                 '周伯通带伤从李志常手里接过西路令箭，瑛姑领兵护他。四方各有千人护将，余众各分七队，合应二十八宿。',
                 '东路立木桩，西路布剑阵，北路用水龙，南路用火。郭靖领中军背土囊，要压火救女，偏遇高台旁的伏兵杀出。',
                 '黄药师展动青旗。按相生之理转阵，木生火，青旗便要转到南方。'
             ],'照令转阵',()=>step(1));
         }else if(phase===1){
-            s.cue(1,0);
             s.card('order','鼓声里传来一声长啸',[
                 '黄药师先一变阵，以少敌多。又战了好一阵，他改以啸声传令，五路兵马再转。',
                 '这回照相克之理。看旗本身的五行，木克土，属木的青旗从南方退到中央。'

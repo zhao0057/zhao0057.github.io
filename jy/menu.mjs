@@ -33,6 +33,12 @@ const css=String.raw`
 #reader[data-mode="martial"] .facts{grid-template-columns:1fr}
 #reader .facts span{padding:3px 4px;border-bottom:1px solid #bf9d6229;color:#efdcbc;font-size:16px;overflow-wrap:anywhere}
 #reader .bar{display:flex;gap:6px}
+#reader .profile-index{color:#dec391;font:500 16px/1.3 var(--ui);font-variant-numeric:tabular-nums;white-space:nowrap}
+#reader:is([data-mode="stats"],[data-mode="martial"]) .bar{gap:5px}
+#reader:is([data-mode="stats"],[data-mode="martial"]) .bar button{
+ padding-inline:2px;letter-spacing:0;white-space:nowrap;font-size:clamp(15px,4.4vw,20px)
+}
+#reader:is([data-mode="stats"],[data-mode="martial"]) .bar button.primary{flex-grow:1.65}
 #reader button{display:flex;gap:4px;align-items:center;justify-content:center;flex:1;
  font:17px/1.3 var(--serif);color:#faefda;letter-spacing:.04em;min-height:45px;
  border:1px solid #677562;background:#1e3736;padding:7px 6px;overflow-wrap:anywhere;touch-action:pan-y}
@@ -227,6 +233,7 @@ function present(data){
         const head=node('div','head');
         if(data.title)head.append(headingName(data));
         if(data.caption)head.append(node('small','',data.caption));
+        if(isProfile(data)&&data.range)head.append(node('span','profile-index',data.range));
         paper.append(head);
     }
     if(data.mode==='name'){
@@ -257,7 +264,7 @@ function present(data){
         }
         paper.append(rows);
     }
-    for(const item of data.actions)bar.append(button(item,
+    for(const item of data.actions)bar.append(button(item,isProfile(data)?flipPage(data,item):
         item.key==='name'||item.key==='accept'||item.key==='continue'||item.key==='pref'||
         item.key==='menuKey'&&(item.index===13||item.index===89)));
     if((data.mode==='talk'||data.mode==='notice')&&data.actions.length===1)
@@ -328,7 +335,7 @@ const phoneCss=String.raw`
 #reader.phone[data-mode='record'],#reader.phone[data-mode='load']{--desired:clamp(362px,calc(var(--read-space) * .525),497px)}
 #reader.phone[data-mode='pick'],#reader.phone[data-mode='shop']{--desired:clamp(398px,calc(var(--read-space) * .625),550px)}
 /* Room for the final attribute pair, even with injury and poison. */
-#reader.phone[data-mode='stats']{--desired:clamp(491px,calc(var(--read-space) * .703),610px)}
+#reader.phone[data-mode='stats'],#reader.phone[data-mode='martial']{--desired:clamp(491px,calc(var(--read-space) * .703),610px)}
 #reader.phone[data-mode='prefs'],#reader.phone[data-mode='help']{--desired:clamp(408px,calc(var(--read-space) * .715),674px)}
 #reader.phone[data-mode='bag']{--desired:clamp(367px,calc(var(--read-space) * .565),514px)}
 #reader.phone[data-mode='title']:before{
@@ -519,6 +526,14 @@ const phoneCss=String.raw`
 #reader.phone .fact em.high{color:var(--gold)}
 #reader.phone .stats .fact{min-height:clamp(27px,5.8cqh,36px)}
 #reader.phone .stats .portrait .face{width:clamp(50px,13.1cqh,73px)}
+#reader.phone .martial .portrait .face{width:clamp(50px,13.1cqh,73px)}
+#reader.phone .profile-index{align-self:center;color:var(--gold);font-size:var(--small)}
+#reader.phone :is(.stats,.martial) .bar button{font-size:clamp(15px,4.4cqw,20px)}
+#reader.phone :is(.stats,.martial) .bar button.primary[data-on]{letter-spacing:0;flex-grow:1.65}
+@container (max-width:345px){
+ #reader.phone :is(.stats,.martial) .bar{gap:4px}
+ #reader.phone :is(.stats,.martial) .bar button{font-size:14px}
+}
 #reader.phone[data-mode='martial'] .facts{grid-template-columns:minmax(0,1fr)}
 #reader.phone[data-mode='martial'] .fact em{white-space:normal;text-align:right}
 
@@ -874,6 +889,8 @@ function picture(source,kind='picture',flip=false){
     g.drawImage(img,0,0,b.width,b.height);
     return b;
 }
+function isProfile(data){return data.mode==='stats'||data.mode==='martial';}
+function flipPage(data,item){return item.index===(data.mode==='stats'?13:9);}
 function cap(data){
     const header=node('header','cap');
     const art=data.mode==='notice'?null:picture(data.image,'picture face',data.mirror);
@@ -882,6 +899,10 @@ function cap(data){
     if(data.title)title.append(headingName(data));
     if(data.caption)title.append(node('small','caption',data.caption));
     header.append(title);
+    if(isProfile(data)){
+        header.setAttribute('aria-live','polite');
+        if(data.range)header.append(node('span','profile-index',data.range));
+    }
     return header;
 }
 function phoneLogo(data){
@@ -1090,7 +1111,7 @@ function presentPhone(data){
             paper.append(rows);
         }
         if(mode==='bag'&&data.range)paper.append(node('div','range',data.range));
-        for(const item of data.actions)bar.append(standard(item,
+        for(const item of data.actions)bar.append(standard(item,isProfile(data)?flipPage(data,item):
             ['accept','continue','pref'].includes(item.key)||
             item.key==='menuKey'&&(item.index===13||item.index===89)));
         // Keep both navigation slots fixed, even when a page boundary

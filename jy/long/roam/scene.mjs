@@ -69,7 +69,7 @@ export class Scene {
         this.canvas=canvas;this.g=game;
         this.art=art;
         this.center=copy(game.hero);this.pan=at(0,0);
-        this.zoom=1;
+        this.zoom=game.ctx?.lens?.(false)?.zoom??1;
         const w=game.world;
         this.map=w.venue?stageMap(w,game,art):art.createMap(game.spec,{cols:w.cols,rows:w.rows,tile:128,obstacles:w.props});
         this.effects=particleField(game.spec.seed);
@@ -118,7 +118,7 @@ export class Scene {
     }
     magnify(zoom,where=this.anchor){
         const anchor=this.world(where);
-        this.zoom=clamp(zoom,.75,1.42);this.tile=this.unit*this.zoom;
+        this.zoom=clamp(zoom,.70,1.42);this.tile=this.unit*this.zoom;
         const now=this.screen(anchor);
         this.drag(where.x-now.x,where.y-now.y,this.pan);
     }

@@ -160,6 +160,12 @@ const sheet=`
  transform:translateX(clamp(calc(6px - var(--mark-center)), -50%, calc(100cqw - var(--mark-center) - 100% - 6px)))}
 #battle-layer .duel-mark span:empty{display:none}
 #battle-layer .duel-mark.low span{bottom:auto;top:105%}
+/* Show travel cost on the title line. Keep the tile itself picked out
+   under the cursor without covering any fighter in the row above. */
+#battle-layer .duel-mark.stride:not(.finger) span{
+  bottom:auto;top:calc(3.9cqw - var(--mark-y));left:calc(50% + var(--stride-x,50cqw) - var(--mark-center));
+  transform:translate(-50%,-50%);border-radius:4px;letter-spacing:.035em
+}
 @media(prefers-reduced-motion:no-preference){#battle-layer button{transition:background-color .09s}}
 
 /* On short touch landscapes the game board is usually letterboxed.
@@ -1318,6 +1324,7 @@ function installSight(){
 }
 function updateSight(){
     const s=state?.sight;
+    layer.style.removeProperty('--stride-x');
     if(viewing){
         if(s?.owner===viewing.owner&&state.mode===viewing.mode&&!state.busy&&
            s.foes.some(f=>f.id===viewing.foe))return;
@@ -1347,7 +1354,10 @@ function updateSight(){
         const x=cx-w/2-4,y=cy-h/2-4,X=(x-r.left)/sx,Y=(y-r.top)/sy,W=(w+8)/sx,H=(h+8)/sy;
         if(X<0||X+W>1920||Y+H>1080||covered(x,y,w+8,h+8))continue;
         if(Y<134&&(s.notice||X<555||X+W>1450||aim&&!compact&&X<1150&&X+W>585))continue;
-        if(aim&&!host.api.ClearSightBox(X,Y,W,H))continue;
+        if(!host.api.ClearSightBox(X,Y,W,H))continue;
+        // The movement readout and the off-screen enemy shortcut share
+        // the top strip. Keep both readable at small desktop resolutions.
+        if(v===.07&&!compact&&!aim)layer.style.setProperty('--stride-x',u<.46?'59cqw':'35cqw');
         bearing.style.left=cx+'px';bearing.style.top=cy+'px';return;
     }
     bearing.hidden=true;
@@ -1392,7 +1402,7 @@ export function installBattle(ctx){
     // Preview the cell under a finger while held. The game's regular
     // pointer-up handler alone decides whether this was a tap or a swipe.
     const peek=e=>{
-        if(!compact||!playing||e.pointerType==='mouse'||!e.isPrimary||!['aim','line'].includes(state?.mode))return;
+        if(!compact||!playing||e.pointerType==='mouse'||!e.isPrimary||!['orders','aim','line'].includes(state?.mode))return;
         const id=e.pointerId;
         if(e.type==='pointerdown')finger={id,x:e.clientX,y:e.clientY};
         if(!finger||finger.id!==id)return;
@@ -1479,6 +1489,7 @@ function syncBoard(active,touchPadOn){
     }
     if(!raw){if(phone&&(camera||resize))updateLens(state);return;}
     const next=JSON.parse(raw);
+    if(next.mode==='orders'&&state?.mode!=='orders')pointer=null;
     if(!!state?.orthogonal!==!!next.orthogonal){
         atlas=mapDrag=pointer=phoneDrag=null;
         showFinePad(false);
@@ -1538,7 +1549,9 @@ export function hoverBattle(api,x,y){
     if(d.splash)spots(targets,d.splash,'splash');
     mark.classList.toggle('cell',d.cell!==undefined);
     mark.classList.toggle('low',d.y<(compact?395:260));
+    mark.classList.toggle('stride',!compact&&d.cell!==undefined&&state.mode==='orders');
     mark.style.setProperty('--mark-center',(d.x+d.w*.5)/19.2+'cqw');
+    mark.style.setProperty('--mark-y',d.y/19.2+'cqw');
     setPoint(mark,d);
     hint.textContent=d.hint||'';mark.hidden=false;
     return 'pointer';
@@ -2362,12 +2375,13 @@ function phoneGestures(){
             }
             phonePreview(e);return;
         }
-        if(state.mode!=='line')return;
+        if(state.mode!=='line'&&state.mode!=='orders')return;
         const r=board.getBoundingClientRect();
         const x=(e.clientX-r.left)*1920/r.width,y=(e.clientY-r.top)*1080/r.height;
         const raw=host.api.BattleHover(x,y);
         const hit=raw&&raw!=='ok'?JSON.parse(raw):null;
-        if(hit?.line!==undefined)invoke(state.serial,5,hit.line);
+        if(state.mode==='orders'&&hit?.cell!==undefined)invoke(state.serial,4,hit.cell);
+        else if(hit?.line!==undefined)invoke(state.serial,5,hit.line);
     },true);
     for(const type of ['pointercancel','lostpointercapture'])board.addEventListener(type,e=>{
         if(phoneDrag?.id===e.pointerId)phoneDrag=null;

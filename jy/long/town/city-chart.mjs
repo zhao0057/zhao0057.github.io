@@ -126,7 +126,7 @@ export function cityChart(hud,holder,canvas){
             g.mapIndex=g.sites.indexOf(hit.q);
             if(zoom<1.5)focus(hit.q,2.26);
         }
-        g.sound(1);hud.plan();
+        hud.plan();
     }
     for(const k of ['pointercancel','lostpointercapture','pointerup'])canvas.addEventListener(k,stop);
     let initial=true;

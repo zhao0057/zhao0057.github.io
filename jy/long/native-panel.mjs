@@ -143,6 +143,7 @@ body:not(.phone-mode) #long-town-tools #tools :is(#find,#party){display:grid}
             return ()=>{node.hidden=hidden;slot.replaceWith(node)};
         });
         root.append(layer);
+        window.dispatchEvent(new CustomEvent('jy:town-tools',{detail:true}));
         function arrange(){
             layer.hidden=!!town?.dataset.view||!!mask&&!mask.hidden;
             if(layer.hidden)return;
@@ -172,6 +173,7 @@ body:not(.phone-mode) #long-town-tools #tools :is(#find,#party){display:grid}
             signal.removeEventListener('abort',dispose);stop.abort();
             motions.disconnect();layout.disconnect();
             leave?.remove();replace.forEach(restore=>restore());layer.remove();mounted=null;
+            window.dispatchEvent(new CustomEvent('jy:town-tools',{detail:false}));
         };
         mounted={layer,action,dispose};
         signal.addEventListener('abort',dispose,{once:true});
