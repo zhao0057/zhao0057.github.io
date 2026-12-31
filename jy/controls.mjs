@@ -13,6 +13,9 @@ const map={PageDown:153,PageUp:159,Enter:13,NumpadEnter:13,Escape:27,Space:32,Ba
 const code=k=>map[k]||(/^Key[A-Z]$/.test(k)?k.charCodeAt(3):/^Digit\d$/.test(k)?k.charCodeAt(5):0);
 const pressed=new Map(),directions=new Set();
 const walkingKeys=new Set();
+// Direction input on the location title is handed to the screen-axis
+// driver. Inventory, combat and ordinary dialogue keep their menu keys.
+let atEntryName=false;
 function sendAxes(restoring=false,keyboard=false){
     let h=0,v=0;
     for(const k of walkingKeys){
@@ -47,7 +50,7 @@ function down(k,rep=false,source=k){
             pressed.set(source,c);
             if(current===c)return;
             directions.delete(c);directions.add(c);
-            if(ctx.walking){
+            if(ctx.walking||atEntryName){
                 walkingKeys.delete(c);walkingKeys.add(c);
                 sendAxes(false,source===k);return;
             }
@@ -67,7 +70,7 @@ function up(source){
     if(c&&!Array.from(pressed.values()).includes(c)){
         directions.delete(c);
         if(walkingKeys.delete(c)){
-            if(ctx.walking)sendAxes(true,typeof source==='string'&&code(source)===c);
+            if(ctx.walking||atEntryName)sendAxes(true,typeof source==='string'&&code(source)===c);
             return;
         }
         if(ctx.api?.ScreenBattleKey?.(c,false,false)){ctx.mark();return;}
@@ -266,6 +269,7 @@ export function install(host){
         if(value!==1&&value!==2||ctx.api.DoubleWalk()===(value===2))return;
         ctx.api.SetDoubleWalk(value===2);showSpeed();ctx.mark();
     },sync(flags,now){
+        atEntryName=!!(flags&0x2000000);
         // The native frame encodes scene number + 1 in bits 16..23.
         // Only a freely traversable world frame has map zero and bit 4.
         const world=ctx.walking&&!(flags&0xff0000);
