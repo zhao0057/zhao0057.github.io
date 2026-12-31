@@ -286,6 +286,7 @@ const direct={
     get front(){return (flags>>8)&15;},
     notify:note,changeView,stopArt,resetActive:announce,mark(){dirty=true;},full,toggleFullscreen,
     key(c,down,rep=false){if(api&&ready)afterInput(api.Key(c,down,rep));},
+    cityTap(p){return journey?.cityTap?.(p);},
     pointer(x,y,b){if(api&&ready)afterInput(api.Pointer(x,y,b));}
 };
 const input=install(direct);

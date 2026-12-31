@@ -75,7 +75,7 @@ const accounts=new Map([
     ['145.s2.1',''], // Why the swordsman could not clear his name
     ['150.s1.2',''],
     ['151.7',''],
-    ['152.s1.1','event'],['152.s1.2','event'],['152.s2.2','event'],['152.s5.2','event'],
+    ['152.s2.2','event'],['152.s5.2','event'],
     ['154.s2.2',''],
     ['155.s1.1','event'],
     ['146.s1.1',''],['150.s2.1','event'],['150.s2.2',''],
@@ -83,6 +83,7 @@ const accounts=new Map([
     ['154.4','event'],['155.s3.1',''],['156.s1.3','event'],['156.s2.1','event']
 ]);
 export const uninterrupted=key=>accounts.has(key);
+export const observation=([,text,speaker])=>[speaker||'_',text];
 export function accountMiddle(key,c){
     return c.middle+(accounts.get(key)==='event'?'\n_|'+c.ask:'');
 }

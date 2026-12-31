@@ -4,7 +4,7 @@ import {describeEvent} from './acts.mjs';
 import {byKey,key as storyKey,lines,byId,mainOf} from '../stories.mjs';
 import {places,pastime} from '../progress.mjs';
 import {visitText,encounters} from '../streets.mjs';
-import {dialoguePages,accountMiddle,accountReply} from '../pace.mjs';
+import {dialoguePages,observation,accountMiddle,accountReply,uninterrupted} from '../pace.mjs';
 
 const books=new Map([...byId.values()].filter(r=>!r.side).map(r=>[r.id,r.book]));
 const atScene=new Map([...places.values()].filter(q=>q.original).map(q=>[q.scene,q.title]));
@@ -36,13 +36,23 @@ export function heardStory(v,q){
  collect('start',c.before);
  if(!passed('start'))return rows;
  const found=done?c.facts.map((_,i)=>i):p.found.map(i=>i.charCodeAt(0)-97);
- for(const idx of found)if(c.facts[idx])rows.push(row('_',c.facts[idx][1]));
+ for(const idx of found)if(c.facts[idx])rows.push(observation(c.facts[idx]));
+ // The player already saw the current line when they closed the dialogue.
+ // Match listen() without confirming that observation or advancing a save.
+ if(phase==='explore'){
+    const current=c.facts.find((_,i)=>i<c.need&&!found.includes(i));
+    if(current)rows.push(observation(current));
+ }
  if(!passed('explore'))return rows;
  collect('investigate',accountMiddle(key,c));
  if(!passed('choose'))return rows;
  const choice=done?rec.steps[n]:p.choice;
  if(choice!==0&&choice!==1)return rows;
- collect('answer',accountReply(key,c,choice));
+ const reply=accountReply(key,c,choice),label=c.options[choice][0];
+ // A spoken choice can be the only question before another person's reply.
+ // Skip stage directions, automatic passages, and prompts expanded by 我.
+ if(!uninterrupted(key)&&/[？！。]$/.test(label)&&!reply.startsWith('我|'))rows.push(['我',label]);
+ collect('answer',reply);
  if(passed('battle'))collect('after',c.after);
  return rows;
 }

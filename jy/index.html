@@ -2,8 +2,8 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>金庸群侠传 · 加强版 · 天书新篇 · Web 1.0.1</title>
-<meta name="application-version" content="1.0.1">
+<title>金庸群侠传 · 加强版 · 天书新篇 · Web 1.0.2</title>
+<meta name="application-version" content="1.0.2">
 <script>
   const gameURL = new URL(location.href);
   if (!["extended", "classic"].includes(gameURL.searchParams.get("mode"))) {
@@ -64,7 +64,7 @@
   </div>
 </div>
 <dialog id="panel" aria-labelledby="panel-title">
-  <header><h2 id="panel-title">江湖手记</h2><span class="web-version">Web 1.0.1</span><button id="close-tools" aria-label="关闭菜单">×</button></header>
+  <header><h2 id="panel-title">江湖手记</h2><span class="web-version">Web 1.0.2</span><button id="close-tools" aria-label="关闭菜单">×</button></header>
   <div class="options">
     <button data-key="F1">游戏设置</button>
     <button data-key="F11" id="full">全屏</button>
@@ -94,6 +94,7 @@
   <footer><b>开场</b>　点菜单选择，拖开再松手可取消。起名时可点「换个名字」。<br>
   <b>鼠标</b>　点地面行走，点人物交谈，点物件调查。长按跟随，右键停步或返回，滚轮调整镜头。<br>
   <b>触屏</b>　点地前往，摇杆按屏幕方向走，斜推可挪一格。双指缩放，滑动背包翻行。<br>
+  <b>战斗</b>　下令时点招式，或按 1 至 9 选招，0 选第十招。空格休息。选目标或方向时按回车或空格确认，Esc 返回。<br>
   <b>键盘</b>　方向键或 WASD 直走，按相邻两键斜走，回车确认，Esc 菜单，I 打开物品，E 就近调查。<br>
   F1 设置　F2 镜头　F3 配乐与音效　F4 简繁</footer>
 </dialog>

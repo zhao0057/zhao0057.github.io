@@ -126,7 +126,7 @@ export function gestures(ctx,releaseDirections=()=>{}){
         let kind=0,style='default';
         if(ctx.front)style=frontHover(p)?'pointer':'default';
         else if(ctx.walking){
-            kind=ctx.api.Hover(p.x,p.y);
+            kind=ctx.cityTap?.(p)?4:ctx.api.Hover(p.x,p.y);
             style=labels[kind]?'pointer':kind===6?'not-allowed':'default';
         }else if(ctx.talk)style='pointer';
         else{
@@ -224,7 +224,10 @@ export function gestures(ctx,releaseDirections=()=>{}){
         }
         if(zoom||thumb)return;
         held={id:e.pointerId,p,last:p,type:e.pointerType,walk:ctx.walking,mode:stamp,b:e.button,drag:false,max:0};
-        if(ctx.walking&&e.button===0)held.pin=ctx.api.PinMapTap?.(p.x,p.y,e.pointerType!=='mouse');
+        if(ctx.walking&&e.button===0){
+            held.city=ctx.cityTap?.(p);
+            if(!held.city)held.pin=ctx.api.PinMapTap?.(p.x,p.y,e.pointerType!=='mouse');
+        }
         // Releasing a long press at the final wait must not also dismiss it.
         if(e.button===0&&document.body.dataset.reel==='scroll'){
             held.fast=true;
@@ -297,7 +300,7 @@ export function gestures(ctx,releaseDirections=()=>{}){
             else if(ctx.api)ctx.api.Steer(0,0);
             ctx.mark();resetHover();return;
         }
-        if(!v.walk){
+        if(!v.walk||v.city){
             // A stationary finger can point to a different command or cell
             // after a resize. Reuse the normal cancelled-release cleanup.
             const a=v.p.bounds,b=p.bounds;
@@ -319,6 +322,7 @@ export function gestures(ctx,releaseDirections=()=>{}){
         if(v.b===0&&!ctx.front&&!ctx.walking&&!ctx.talk&&(v.p.x!==p.x||v.p.y!==p.y)&&
            ctx.api.MenuCrossed?.(v.p.x,v.p.y,p.x,p.y))return;
         if(ctx.front&&!frontRelease(e))return;
+        if(ctx.walking&&v.city){releaseDirections();v.city();ctx.mark();return}
         let hit=p;
         if(v.pin){
             const xy=ctx.api.LocateMapTap();

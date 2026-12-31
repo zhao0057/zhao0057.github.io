@@ -84,8 +84,11 @@ export class TownHUD{
         if(g.natural){
             this.unmount=g.ctx.mountTools?.(action=>{
                 if(!this.command||g.open||g.result)return;
-                this.release?.();this.run(action);
-            },()=>{this.release?.();g.cancel()});
+                // Match the world speed button: a held direction survives
+                // changing pace, even on keyboards without auto-repeat.
+                if(action!=='speed')this.release?.();
+                this.run(action);
+            },()=>{this.release?.();g.cancel()},this.leave);
             this.status.hidden=true;
             if(this.unmount)this.act.hidden=this.tools.hidden=true;
         }
@@ -236,8 +239,11 @@ export class TownHUD{
         const g=this.g;
         text(this.region,g.door?title(g.place):g.place.region||'');
         text(this.title,g.door?roomName(g.door):title(g.place));
-        text(this.leave.querySelector('span'),g.door?'出门':'离开');
-        this.leave.setAttribute('aria-label',g.door?'出门':'离开');
+        const out=g.door?.up?'下楼':g.door?'出门':'离开';
+        text(this.leave.querySelector('span'),out);
+        this.leave.setAttribute('aria-label',out);
+        this.leave.setAttribute('aria-keyshortcuts','Backspace');
+        this.leave.title=(g.door?out:'离开'+title(g.place)+'，回到大地图')+'（Backspace）';
         for(const q of g.sites){
             const caption=showName(q,g.natural);
             const el=this.button(this.pins,'pin','site',caption);
@@ -263,7 +269,7 @@ export class TownHUD{
                 if(!g.open){this.release?.();g.cancel();g.complete(action)}
                 break;
             case 'bag':this.release?.();g.satchel();break;
-            case 'speed':g.speed=g.speed===2?1:2;g.ctx.setSpeed?.(g.speed);g.sound(1);break;
+            case 'speed':g.speed=g.speed===2?1:2;g.ctx.setSpeed?.(g.speed);if(!g.natural)g.sound(1);break;
             case 'map':this.command('notes');break;
             case 'leave':this.command('leave');break;
             case 'focus':this.scene.refocus();if(g.goalHint)g.select(g.goalHint);break;
@@ -352,7 +358,7 @@ export class TownHUD{
     }
     boxes(){
         const base=this.canvas.getBoundingClientRect(),list=[];
-        for(const el of [this.here,this.tools,this.stick,this.act,this.status]){
+        for(const el of [this.here,this.leave.parentElement||this.tools,this.stick,this.act,this.status]){
             const b=el.getBoundingClientRect();
             if(b.width&&b.height)list.push({x:b.left-base.left-3,y:b.top-base.top-3,w:b.width+6,h:b.height+6});
         }
@@ -370,12 +376,15 @@ export class TownHUD{
         const list=v.labels.slice().sort((a,b)=>bias(a.q)-bias(b.q)||distance(actor,a.p)-distance(actor,b.p));
         const seen=new Set();
         for(const {q,p,top,door} of list){
-            if(g.natural&&q!==local&&q!==pending&&q!==v.hover)continue;
+            if(g.natural&&q.role!=='exit'&&q!==local&&q!==pending&&q!==v.hover)continue;
             const record=this.post.get(q);
             if(!record)continue;
             const visible=door.x>=-3&&door.x<s.x+3&&door.y>2&&door.y<s.y-8;
             if(g.world.city&&q.role==='hall'&&local!==q&&q!==pending&&distance(q,g.hero)>5.1)continue;
-            if(!visible&&!(p.x>0&&p.x<s.x&&p.y>0&&p.y<s.y))continue;
+            // A gate can still be in view while its foot is just below the
+            // viewport. Keep the label attached to the visible lintel.
+            const gateInView=g.natural&&q.role==='exit'&&p.x>0&&p.x<s.x&&p.y>=s.y&&top<s.y-12;
+            if(!visible&&!gateInView&&!(p.x>0&&p.x<s.x&&p.y>0&&p.y<s.y))continue;
             const {el}=record;
             if(g.natural||q.presence!==undefined){
                 const name=q.role==='scenery'?(q.link?'走下石阶':keyFor(q,true)+q.name):

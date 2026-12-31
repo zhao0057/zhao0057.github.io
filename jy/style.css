@@ -96,7 +96,8 @@ body #tools #move-speed[aria-pressed=true]{
     box-shadow:0 2px 7px #05151242,inset 0 0 0 2px #50341370
 }
 body #tools #move-speed[aria-pressed=true]:active{background:#cfa361}
-body:not(.explore) #tools button:not(#open-tools):not(#edition),body.pad-on #tools #party,body.pad-on #tools #find{display:none}
+body:not(.explore) #tools button:not(#open-tools):not(#edition):not(#move-speed),body:not(.explore):not(.duel) #tools #move-speed,body.pad-on #tools #party,body.pad-on #tools #find{display:none}
+body.duel.idle #tools:not(:hover):not(:focus-within){opacity:.76}
 #verb{position:fixed;z-index:4;left:0;top:0;font:normal 16px/1.25 var(--serif);letter-spacing:.14em;color:#ffdf9e;background:#0d231fec;
     border:1px solid #dfb7749e;box-shadow:0 3px 10px #0d1f1c40;padding:.3em .62em;white-space:nowrap;pointer-events:none}
 #joystick,#pad .arrows{border-radius:50%;touch-action:none}

@@ -20,7 +20,7 @@ const sizeOf=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y);
 export class Encounter{
     constructor(host,spec,ctx,save,finish,initial){
         this.host=host;this.spec=spec;this.ctx=ctx;this.finish=finish;
-        this.speed=matchMedia('(prefers-reduced-motion: reduce)').matches?2:1;
+        this.speed=ctx.battleSpeed??(matchMedia('(prefers-reduced-motion: reduce)').matches?2:1);
         this.g=initial;this.assisted=false;
         this.hover=null;this.lastConfirm=0;
         this.pointers=new Map();this.disposed=false;this.lastTick=0;this.lastPaint=0;
@@ -282,7 +282,7 @@ export class Encounter{
             else if(cmd==='retry'||cmd==='helped')this.restart(this.assisted||cmd==='helped');
             return;
         }
-        if(cmd==='speed'){this.speed=this.speed===1?2:1;this.refresh();return;}
+        if(cmd==='speed'){this.speed=this.speed===1?2:1;this.ctx.setBattleSpeed?.(this.speed);this.refresh();return;}
         if(cmd==='quit'){this.dialog('quit');return;}
         if(cmd==='undo'){this.back();return;}
         if(this.busy)return;

@@ -1,7 +1,7 @@
 import {entries,bookName} from './chronicle/entries.mjs';
 import {speech,speechStyle,choices} from './chronicle/speech.mjs';
 import {journalStyle} from './chronicle/style.mjs';
-import {dialoguePages,cueId,uninterrupted,accountMiddle,accountReply} from './pace.mjs';
+import {dialoguePages,cueId,observation,uninterrupted,accountMiddle,accountReply} from './pace.mjs';
 import {points} from './points.mjs';
 import {stories,key as segmentKey,byKey,encounter,lines} from './stories.mjs';
 import {places,near,totals,start,mention,commit,townStops,roomStops,pastime,recordVisit,itinerary} from './progress.mjs';
@@ -40,7 +40,7 @@ function imageFor(who,id){
  if(who==='_')return '';
  return `<span class="face" aria-hidden="true">${src?`<span class="pic" style="${src}"></span>`:`<span class="seal">${escapeText(who.slice(-2))}</span>`}</span>`;
 }
-function inputs(dom,signal,main,back,initial,fallthrough){
+function inputs(dom,signal,main,back,initial,fallthrough,taps){
  return new Promise(resolve=>{
    const life=new AbortController(), local=life.signal;
    let pressed=null;
@@ -58,24 +58,46 @@ function inputs(dom,signal,main,back,initial,fallthrough){
    const focus=q=>{if(q){q.focus({preventScroll:true});q.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})}};
    const aim=nav(initial);
    if(aim)focus(aim);else dom.querySelector('.surface')?.focus({preventScroll:true});
-   dom.addEventListener('pointerdown',e=>{pressed=e.isPrimary&&e.button===0?keyNode(e.target):null},{capture:true,signal:local});
+   const clear=()=>{pressed=null};
+   const moved=e=>pressed&&e.pointerId===pressed.id&&
+       Math.hypot(e.clientX-pressed.x,e.clientY-pressed.y)>(pressed.kind==='mouse'?7:12);
+   dom.addEventListener('pointerdown',e=>{
+      const q=e.isPrimary&&e.button===0?keyNode(e.target):null;
+      clear();
+      if(!q)return;
+      const previous=taps.last,choice=q.classList.contains('pick');
+      // Rapid clicks may turn several pages. They must never carry over
+      // onto a newly opened decision, or skip its first reply.
+      if(previous&&(choice||previous.choice)&&previous.kind===e.pointerType&&
+         performance.now()-previous.time<365&&
+         Math.hypot(e.clientX-previous.x,e.clientY-previous.y)<=(e.pointerType==='mouse'?10:21)){
+         e.preventDefault();e.stopPropagation();return;
+      }
+      pressed={q,choice,id:e.pointerId,kind:e.pointerType,x:e.clientX,y:e.clientY};
+   },{capture:true,signal:local});
+   window.addEventListener('pointermove',e=>{if(moved(e))clear()},{capture:true,signal:local});
+   window.addEventListener('pointerup',e=>{if(moved(e))clear()},{capture:true,signal:local});
    dom.addEventListener('pointermove',e=>{
       if(e.pointerType!=='mouse'||e.buttons)return;
       const pick=e.target.closest?.('.answers .pick');
       if(pick&&pick!==dom.activeElement)focus(pick);
    },{signal:local});
-   const clear=()=>{pressed=null};
    dom.addEventListener('pointercancel',clear,{signal:local});
+   window.addEventListener('blur',clear,{signal:local});
    window.addEventListener('resize',clear,{signal:local});
    dom.addEventListener('click',e=>{
        const q=keyNode(e.target),orig=pressed;
        pressed=null;
-       if(q&&(!e.detail||orig===q)){e.stopPropagation();finish(q.dataset.act)}
+       if(q&&(!e.detail||orig?.q===q)){
+          if(e.detail&&orig)taps.last={choice:orig.choice,x:orig.x,y:orig.y,kind:orig.kind,time:performance.now()};
+          e.stopPropagation();finish(q.dataset.act);
+       }
    },{signal:local});
    dom.addEventListener('contextmenu',e=>{e.preventDefault();finish(back)},{signal:local});
    window.addEventListener('keydown',e=>{
       if(local.aborted||e.altKey||e.ctrlKey||e.metaKey||e.isComposing)return;
-      const key=e.key;
+      const key=(dom.querySelector('.answers .pick')&&
+          ({KeyW:'ArrowUp',KeyA:'ArrowLeft',KeyS:'ArrowDown',KeyD:'ArrowRight'})[e.code])||e.key;
       const active=dom.activeElement;
       if(key==='Tab') {
          const all=[...dom.querySelectorAll('button:not([hidden]):not(:disabled),summary')];
@@ -88,7 +110,7 @@ function inputs(dom,signal,main,back,initial,fallthrough){
       }
       const arrow=key.startsWith('Arrow');
       if(active?.localName==='summary'&&['Enter',' '].includes(key))return;
-      if(!arrow&&!['Escape','Backspace','Enter',' ','e','E','1','2','j','J','m','M','i','I','Home','End','PageUp','PageDown'].includes(key))return;
+      if(!arrow&&!['Escape','Backspace','Enter',' ','e','E','f','F','1','2','j','J','m','M','i','I','Home','End','PageUp','PageDown'].includes(key))return;
       e.preventDefault();e.stopImmediatePropagation();
       if(!arrow&&e.repeat)return;
       // Reading a saved conversation should never pick a reply in the live one.
@@ -98,12 +120,12 @@ function inputs(dom,signal,main,back,initial,fallthrough){
          return;
       }
       const replies=dom.querySelectorAll('.answers [data-act]');
-      if(replies.length>1&&arrow&&active?.matches('.pick')){
-         const pos=Array.from(replies).indexOf(active),step=['ArrowUp','ArrowLeft'].includes(key)?-1:1;
-         return focus(replies[(pos+step+replies.length)%replies.length]);
+      if(replies.length>1&&arrow){
+         if(e.repeat)return;
+         return focus(['ArrowUp','ArrowLeft'].includes(key)?replies[0]:replies[replies.length-1]);
       }
       if(key==='Escape'||key==='Backspace')return finish(back);
-      if(key==='Enter'||key===' '||key==='e'||key==='E'){
+      if(key==='Enter'||key===' '||/^[ef]$/i.test(key)){
          const hit=keyNode(active);
          if(hit)return finish(hit.dataset.act);
          if(main&&nav(main))return finish(main);
@@ -139,7 +161,7 @@ function inputs(dom,signal,main,back,initial,fallthrough){
  });
 }
 
-export async function runJournal(root,{info,snapshot:s,page='books',place=null,encounterKey=null,position=null,speed=1,setSpeed,cue,signal,mountTools,nativeBattle}){
+export async function runJournal(root,{info,snapshot:s,page='books',place=null,encounterKey=null,position=null,speed=1,setSpeed,battleSpeed,setBattleSpeed,cue,signal,mountTools,nativeBattle}){
  const v=info.state;
  const person=escapeText(s.hero||'少侠');
  const okWorld=s.kind==='world';
@@ -167,8 +189,10 @@ export async function runJournal(root,{info,snapshot:s,page='books',place=null,e
  let sceneFrame=null,notice='',storyKey='';
  // Dialogue overlays the town or the real, still visible DOS room. Keep the
  // unlabelled frame in memory only. No bitmap or DOM handle enters a save.
- function ground(layer){
+ function ground(layer,memory=''){
     sceneFrame=layer||null;
+    if(memory)host.dataset.memory=memory;
+    else delete host.dataset.memory;
     if(sceneFrame)sceneFrame.className='street-ground';
  }
  function sceneBackground(active){
@@ -182,7 +206,7 @@ export async function runJournal(root,{info,snapshot:s,page='books',place=null,e
     bg.toggleAttribute('data-reading',true);
  }
  const base=(id=v.current)=>Math.min(v.records[id].inFlight?.n??v.records[id].steps.length,stories[id].length-1);
- const scrollAt=new Map();
+ const scrollAt=new Map(),taps={};
  async function ask(html,{id=v.current,n=base(id),talk=false,main='',back='back',focus='',scroll='',exit=false,view='journal',live=false}={}){
    if(signal.aborted)return 'abort';
    if(!host.isConnected)root.replaceChildren(host);
@@ -196,8 +220,9 @@ export async function runJournal(root,{info,snapshot:s,page='books',place=null,e
    surface.innerHTML=html;
    const areas=[...surface.querySelectorAll('.scroll')];
    if(scroll&&scrollAt.has(scroll))scrollAt.get(scroll).forEach((y,i)=>{if(areas[i])areas[i].scrollTop=y});
-   const key=await inputs(dom,signal,main,back,focus,exit);
-   if(!signal.aborted&&(!talk||key!=='next'))cue?.(2,key==='back'||key==='exit'?1:3);
+   const key=await inputs(dom,signal,main,back,focus,exit,taps);
+   // Turning a page, backing up a line and browsing the journal are quiet.
+   if(!signal.aborted&&view==='choice'&&key.startsWith('pick-'))cue?.(2,0);
    if(scroll)scrollAt.set(scroll,areas.map(q=>q.scrollTop));
    return key;
  }
@@ -267,6 +292,7 @@ export async function runJournal(root,{info,snapshot:s,page='books',place=null,e
  async function help(save=false){
     const text=save?'<p>回到大地图后，可以从行记存档。</p>':
       '<p>点地面走动，点人物交谈，点身边的物件查看。方向键也能移动。</p>'+
+      '<p>按住左键跟随鼠标，松开停步。右键可停步，站定后右键可打开菜单。中键拖动画面。退格键可出门或离开城镇。</p>'+
       '<p>点击对话或按回车、空格继续。右键或 Esc 返回。</p>'+
       '<p>按 I 打开物品，J 翻行记，M 看地图。城里按 Esc 可打开队伍菜单。</p>';
     const body=`<section class="help">${text}<h3>存档</h3><p>加强版使用本机独立三档。换设备前请先从系统菜单导出存档。</p></section>`;
@@ -276,7 +302,7 @@ export async function runJournal(root,{info,snapshot:s,page='books',place=null,e
  function card(who,text,prior){
     const face=who==='我'?0:placedFace(storyKey,who);
     return speech({who,text,name:identity(who,s),face,image:face==null?'':imageFor(who,face),
-       prior,top:false,right:who==='我'});
+       prior,top:false,right:who==='我',memory:host.dataset.memory});
  }
  const speak=([who,text],prior)=>ask(card(who,text,prior),{talk:true,live:true,main:'next',view:'dialogue'});
  // Condense adjacent short narration into one speech box. Keep the stored
@@ -302,7 +328,7 @@ export async function runJournal(root,{info,snapshot:s,page='books',place=null,e
        const i=c.facts.findIndex((q,i)=>i<count&&!trip.found.includes(cueId(i)));
        if(i<0)return true;
        if(signal.aborted)return false;
-       const action=await speak(['_',c.facts[i][1]],spoken.length>0);
+       const action=await speak(observation(c.facts[i]),spoken.length>0);
        if(action==='next'){
           const a=cueId(i);spoken.push(a);keep([...trip.found,a]);
        }else if(action==='prior'&&spoken.length){
@@ -389,7 +415,7 @@ export async function runJournal(root,{info,snapshot:s,page='books',place=null,e
           if(result.status==='unsupported'&&!signal.aborted){
              const {playBattle}=await import('./battle.mjs');
              const restoreMusic=cue?.(3,7);
-             try{result=await scene(host=>playBattle(host,field,ctx(use)))}
+             try{result=await scene(host=>playBattle(host,field,{...ctx(use),battleSpeed:battleSpeed?.(),setBattleSpeed}))}
              finally{if(typeof restoreMusic==='function')restoreMusic()}
           }
           if(result.status==='won'||result.status==='lost'){
@@ -495,7 +521,7 @@ export async function runJournal(root,{info,snapshot:s,page='books',place=null,e
         if(next.status==='notes'){push({page:'satchel',id});continue}
         if(next.status!=='visit'){back();continue}
         if(!repeatStop(next.key))continue;
-        ground(next.frame);
+        ground(next.frame,next.memory);
         const d=pastime.get(next.key),q=byKey.get(next.key);
         if(d?.at===p.id)action=await leisure(d);
         else if(q?.node.at===p.id)action=await play(q);

@@ -46,8 +46,8 @@ export const journalStyle=`
  margin-top:.36em;font:1.07em/1.65 var(--type);color:#54412d}
 .written svg{width:1.05em;color:#927b51;flex:none}
 .blank-leaf{margin-block:13vh;text-align:center;color:#827153;font:1.25em/2 var(--brush);letter-spacing:.15em}
-.leaf-text{padding:1.15em .3em 1.4em;font:clamp(19px,1.38vw,29px)/1.9 var(--type);letter-spacing:.03em}
-.leaf-text p{padding:.57em .28em;border-bottom:1px dashed #a3865638;white-space:pre-line}
+.leaf-text{padding:.58em .3em 1.4em;font:clamp(19px,1.38vw,29px)/1.82 var(--type);letter-spacing:.03em;color:#382d20}
+.leaf-text p{padding:.58em .28em;margin:0;color:inherit;overflow-wrap:anywhere;line-break:strict;border-bottom:1px dashed #a3865638;white-space:pre-line}
 .leaf-text b{font:700 1.1em var(--brush);color:#843f23;margin-right:1em}
 .leaf-text .narrate{text-indent:2em}
 @media(max-width:850px){

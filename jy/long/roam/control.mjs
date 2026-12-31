@@ -21,8 +21,22 @@ export function controls(hud,signal,reset){
     function recenter(){
         hud.scene?.refocus();
     }
+    function dropGrab(){
+        clearTimeout(grab?.timer);
+        if(grab?.steer)canvas.style.cursor='';
+        grab=null;
+    }
+    // Same gesture as the native map: a short press commits the object or
+    // ground picked on down. A held mouse follows the cursor from the feet.
+    // Touch drags are relative to the finger's origin, like the roaming stick.
+    function steer(start){
+        if(grab!==start||start.steer||hud.g.frozen||pinch)return;
+        takePointer();held.clear();hud.g.cancel();recenter();
+        start.drag=start.steer=true;
+        canvas.style.cursor='grabbing';
+    }
     function release(){
-        held.clear();stickID=null;stickAxis=at(0,0);grab=null;
+        held.clear();stickID=null;stickAxis=at(0,0);dropGrab();
         touches.clear();pinch=null;
         knob.style.transform='';
     }
@@ -123,7 +137,7 @@ export function controls(hud,signal,reset){
             // so the next OS repeat can resume a still-depressed key.
             if(stickID!==null||held.has(code)||g.result||g.arrival||g.spotted)return;
             if(g.frozen&&!(g.now<g.lock))return;
-            held.add(code);
+            dropGrab();held.add(code);
             g.cancel();recenter();
         }else{
             if(g.frozen||e.repeat)return;
@@ -152,27 +166,44 @@ export function controls(hud,signal,reset){
         if(hud.g.inline)hud.g.dismiss();
         if(hud.g.frozen)return;
         e.preventDefault();stick.setPointerCapture(e.pointerId);stickID=e.pointerId;
-        takePointer();recenter();held.clear();touches.clear();pinch=grab=null;hud.g.cancel();stickMove(e);
+        takePointer();recenter();held.clear();touches.clear();pinch=null;dropGrab();hud.g.cancel();stickMove(e);
     });
     on(stick,'pointermove',e=>{if(e.pointerId===stickID)stickMove(e)});
     function stopStick(e){if(e.pointerId===stickID){stickID=null;stickAxis=at(0,0);knob.style.transform=''}}
     for(const kind of ['pointercancel','pointerup','lostpointercapture'])on(stick,kind,stopStick);
-    on(canvas,'contextmenu',e=>e.preventDefault());
+    // Mirror native Pointer(...,2). Use one event for the entire town,
+    // including labels and the map, so a cancelled route can't also open
+    // the menu on the same right click.
+    on(main,'contextmenu',e=>{
+        e.preventDefault();
+        const g=hud.g;
+        if(!hud.pointerSteering||!g.natural||e.pointerType==='touch')return;
+        e.stopPropagation();
+        if(g.open){release();g.dismiss();return}
+        if(g.frozen)return;
+        const busy=g.path.length||g.pending||grab||stickID!==null||held.size;
+        release();g.cancel();recenter();
+        if(!busy)hud.run('team');
+    });
     on(canvas,'pointerdown',e=>{
         if(hud.g.fieldVisit&&hud.g.open&&e.button===0){e.preventDefault();command('close');return}
         if(hud.g.frozen&&!hud.g.inline||stickID!==null)return;
         e.preventDefault();
-        if(e.button===2){hud.g.cancel();recenter();return}
-        if(e.button!==0)return;
+        const follow=hud.pointerSteering&&hud.g.natural;
+        if(e.button===2){if(!follow){dropGrab();hud.g.cancel();recenter()}return}
+        const pan=follow&&e.button===1;
+        if(e.button!==0&&!pan)return;
         main.focus({preventScroll:true});
         const p=point(e);
         canvas.setPointerCapture(e.pointerId);touches.set(e.pointerId,p);
         if(touches.size>1){
             const [a,b]=touches.values();
             pinch={span:Math.max(14,distance(a,b)),zoom:hud.scene.zoom};
-            grab=null;return;
+            dropGrab();return;
         }
-        grab={id:e.pointerId,origin:p,last:p,pan:copy(hud.scene.pan),selection:hud.scene.pick(p.x,p.y),drag:false};
+        const start=grab={id:e.pointerId,origin:p,last:p,pan:copy(hud.scene.pan),selection:hud.scene.pick(p.x,p.y),
+            mouse:e.pointerType==='mouse',follow:follow&&!pan,drag:pan};
+        if(start.follow&&start.mouse)start.timer=setTimeout(()=>steer(start),245);
     });
     on(canvas,'pointermove',e=>{
         if(hud.g.fieldVisit&&!touches.has(e.pointerId)&&e.pointerType==='mouse'){
@@ -189,6 +220,11 @@ export function controls(hud,signal,reset){
             return;
         }
         if(!grab||grab.id!==e.pointerId)return;
+        if(grab.follow){
+            grab.last=p;
+            if(!grab.drag&&distance(grab.origin,p)>(grab.mouse?6:11))steer(grab);
+            return;
+        }
         if(!grab.drag&&distance(grab.origin,p)>8){
             // A second drag can catch a smoothly returning camera.
             if(hud.pointerSteering)grab.pan=copy(hud.scene.pan);
@@ -202,10 +238,10 @@ export function controls(hud,signal,reset){
         touches.delete(e.pointerId);
         if(touches.size===0)pinch=null;
         if(grab?.id!==e.pointerId)return;
-        const start=grab;grab=null;
+        const start=grab;dropGrab();
         if(e.type!=='pointerup'||start.drag||hud.g.frozen&&!hud.g.inline)return;
         const p=point(e),size=hud.scene.size;
-        if(p.x<0||p.y<0||p.x>=size.x||p.y>=size.y||distance(start.origin,p)>10)return;
+        if(p.x<0||p.y<0||p.x>=size.x||p.y>=size.y||distance(start.origin,p)>(start.follow?(start.mouse?7:12):10))return;
         const hit=start.selection;
         takePointer();release();
         if(hit.q)command('site',hit.q);
@@ -224,6 +260,13 @@ export function controls(hud,signal,reset){
         release,
         sample(){
             if(stickID!==null)return stickAxis;
+            if(grab?.steer){
+                const anchor=grab.mouse?hud.scene.screen(hud.g.hero):grab.origin;
+                const x=grab.last.x-anchor.x,y=grab.last.y-anchor.y,d=Math.hypot(x,y);
+                if(d<(grab.mouse?hud.scene.tile*.3:6))return at(0,0);
+                const power=grab.mouse?1:Math.min(1,(d-6)/26);
+                return at(x/d*power,y/d*power);
+            }
             let l=0,r=0,u=0,d=0;
             for(const code of held){
                 const [x,y]=axes[code];

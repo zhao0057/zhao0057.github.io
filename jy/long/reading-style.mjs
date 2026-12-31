@@ -390,13 +390,6 @@ i,em{font-style:normal}
 .inscription:before{transform:scaleX(-1)}
 .paper-notes{padding:clamp(16px,2.1vw,36px) clamp(16px,1.95vw,44px) clamp(12px,1.4vw,24px);
  background:linear-gradient(130deg,#19342eee,#0d2422f7 70%);border:1px solid #d8b37899;box-shadow:inset 0 0 0 4px #0c2423,inset 0 0 0 5px #dbb97655}
-.recollection{font:clamp(18px,1.55vw,31px)/1.62 var(--brush);color:#f6ecd7;padding:0 1.1em .8em .24em}
-.recollection p{margin:0 0 .62em;overflow-wrap:anywhere;text-wrap:pretty;line-break:strict}
-.recollection p.spoken{color:#faf6e8}
-.recollection p b{display:inline-block;margin-right:.8em;color:var(--gold);font-weight:600}
-.recollection p.detail{color:#dddbbf;padding-left:.7em;border-left:2px solid #82ac9b99;font-size:.96em}
-.recollection p.detail b{color:#bacfb9}
-.recollection .section-heading{font-size:1em;color:#f9da9d;margin-block:.7em}
 .source-line{padding-top:.78em;border-top:1px solid #b58f5577;font-size:clamp(13px,1vw,22px);color:#d0c3a3}
 .full-plate{position:fixed;inset:0;z-index:3;background:#061211ee}
 .full-plate .panorama{cursor:zoom-out}

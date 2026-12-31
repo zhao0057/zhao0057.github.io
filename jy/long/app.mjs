@@ -217,6 +217,7 @@ export function installJourney({api,active,notify,pause,clear,lock,cue,drive,set
             const {runJournal}=await import('./reader.mjs');
             if(!trip.signal.aborted)next=await runJournal(journal,{info,snapshot:s,page,place,encounterKey,position,
                 speed:speed(),setSpeed,cue,signal:trip.signal,
+                battleSpeed:()=>api.DoubleBattle?.()?2:1,setBattleSpeed:n=>api.SetDoubleBattle?.(n===2),
                 nativeBattle:battles?.forJournal(journal,s,trip.signal),
                 mountTools:townTools({root:journal,stage,nav,tools,align,signal:trip.signal})});
         }catch(e){
@@ -256,7 +257,7 @@ export function installJourney({api,active,notify,pause,clear,lock,cue,drive,set
         if(!['KeyJ','KeyM'].includes(e.code)||e.target?.closest?.('input,textarea,dialog'))return;
         e.preventDefault();e.stopImmediatePropagation();launch(e.code==='KeyM'?'atlas':'books');
     },{capture:true,signal});
-    return {sync,dispose(){events.abort();field.dispose();map.dispose();ro.disconnect();nav.remove();css.remove()}};
+    return {sync,cityTap:map.cityTap,dispose(){events.abort();field.dispose();map.dispose();ro.disconnect();nav.remove();css.remove()}};
 }
 
 

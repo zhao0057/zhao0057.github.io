@@ -1,5 +1,6 @@
 import {StreetLife} from './crowd.mjs';
 import {setCompany} from './company.mjs';
+import {objectCaption} from './object-caption.mjs';
 import {makeRoom,makeTown,stopsFor,title} from './ground.mjs';
 import {at,copy,distance,near,norm,inverse,clamp} from '../roam/terrain.mjs';
 
@@ -228,8 +229,9 @@ export class Town{
                 this.goalHint=focus;this.lightUntil=this.now+4.6;
             }
         }
+        // Keep the area's music uninterrupted across a threshold. E03 is
+        // the menu confirm effect, and also played on every saved-room restore.
         this.lock=this.now+.18;
-        this.sound(3);
     }
     returnStreet(){
         if(this.door?.up){
@@ -237,7 +239,7 @@ export class Town{
         }
         this.change(this.street,this.outside);
         this.door=null;this.outside=null;this.hero.dir=this.hero.dir.map(x=>-x);
-        this.lock=this.now+.16;this.sound(3);
+        this.lock=this.now+.16;
     }
     savePosition(){
         const base={place:this.place.id,speed:this.speed,...(this.world.room?this.outside:position(this.hero))};
@@ -259,6 +261,12 @@ export class Town{
             }else if(this.open?.q!==target)return;
         }
         this.result={status,key,position:this.savePosition()};
+        if(status==='visit'&&this.natural&&!contact.stop?.speaker&&!contact.person&&contact.kind!=='speaker'){
+            // The person is absent or belongs to another timeline. Attribute
+            // the memory to the actual object, never to a future quest title.
+            const object=objectCaption(contact,'查看').slice(2);
+            this.result.memory=object?'旧事 · '+object:'旧事';
+        }
     }
     sound(n){if(typeof this.ctx.cue==='function')this.ctx.cue(2,n)}
     get frozen(){return !!(this.open||this.result||this.now<this.lock)}
@@ -416,6 +424,21 @@ export class Town{
             const dir=norm(inverse(input.x,input.y));
             const pace=rate*clamp(Math.hypot(input.x,input.y),0,1);
             const next=this.world.slide(h,dir.x*pace,dir.y*pace);
+            // The threshold occupies a solid tile. A deliberate push into
+            // that tile is a step out, just like walking onto a native exit.
+            // Do not leave on spawn, on a path past it, or on a sideways slide.
+            const exit=this.goal;
+            if(this.natural&&exit&&pace>0&&distance(h,exit)<1.15&&this.atDoor(exit)){
+                const x=exit.x-h.x,y=exit.y-h.y;
+                // Test the player's aim on screen, before the isometric
+                // transform. A down-right key chord can become a 3:1 step.
+                const sx=x-y,sy=(x+y)*.5;
+                const aligned=sx*input.x+sy*input.y>.68*Math.hypot(sx,sy)*Math.hypot(input.x,input.y);
+                const touching=Math.max(Math.abs(x-dir.x*pace),Math.abs(y-dir.y*pace))<.74;
+                if(touching&&aligned&&x*dir.x+y*dir.y>.54*Math.hypot(x,y)){
+                    this.interact(exit);return;
+                }
+            }
             // A wall can leave only the shallow isometric axis free.
             // Reject a slide that would push the hero against the stick.
             const dx=next.x-h.x,dy=next.y-h.y;

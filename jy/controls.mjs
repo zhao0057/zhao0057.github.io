@@ -89,10 +89,14 @@ function padShow(){
     el('toggle-pad').hidden=phone;
     el('toggle-pad').textContent=padOn?'隐藏屏幕按键':'显示屏幕按键';
 }
+let speedInBattle=false;
 function showSpeed(){
-    const b=el('move-speed'),fast=ctx.api.DoubleWalk();
+    speedInBattle=ctx.combat;
+    const b=el('move-speed'),fast=speedInBattle?ctx.api.DoubleBattle():ctx.api.DoubleWalk();
+    const kind=speedInBattle?'战斗':'移动';
     b.textContent=fast?'2×':'1×';
-    b.title=fast?'移动速度 2×，点按恢复 1×':'移动速度 1×，点按切换到 2×';
+    b.title=kind+(fast?'速度 2×，点按恢复 1×':'速度 1×，点按切换到 2×');
+    b.setAttribute('aria-label','两倍'+kind+'速度');
     b.setAttribute('aria-pressed',String(fast));
 }
 function showSound(){
@@ -143,6 +147,7 @@ function keydown(e){
     if(!ctx.active||panel.open||e.isComposing||compose||e.keyCode===229)return;
     if((e.ctrlKey||e.metaKey)||e.altKey&&e.code!=='Enter')return;
     const k=e.altKey&&e.code==='Enter'?'F11':e.code;
+    if(['Enter','NumpadEnter','Space'].includes(k)&&e.target===el('move-speed'))return;
     const sheet=el('reader');
     if(sheet&&!sheet.hidden&&['ask','name','roll','title','load'].includes(sheet.dataset.mode)){
         if(k==='Tab')return;
@@ -198,9 +203,10 @@ export function install(host){
         });
     }
     el('move-speed').onclick=()=>{
-        if(!ctx.active||!ctx.walking||panel.open)return;
+        if(!ctx.active||(!ctx.walking&&!ctx.combat)||panel.open)return;
         // This is a mode switch. Keep the current route and held keys.
-        ctx.api.SetDoubleWalk(!ctx.api.DoubleWalk());
+        if(ctx.combat)ctx.api.SetDoubleBattle(!ctx.api.DoubleBattle());
+        else ctx.api.SetDoubleWalk(!ctx.api.DoubleWalk());
         showSpeed();ctx.mark();wake();screen.focus({preventScroll:true});
     };
     el('edition').onclick=()=>{clear();ctx.changeView();padShow();wake();screen.focus({preventScroll:true});};
@@ -248,7 +254,10 @@ export function install(host){
     return {press,clear,finishInspection:hand.finishInspection,setWalkSpeed(value){
         if(value!==1&&value!==2||ctx.api.DoubleWalk()===(value===2))return;
         ctx.api.SetDoubleWalk(value===2);showSpeed();ctx.mark();
-    },sync(flags,now){hand.sync(flags,now,padOn||document.body.classList.contains('phone-mode'));},start(){padShow();showSpeed();wake();screen.focus({preventScroll:true});}};
+    },sync(flags,now){
+        if(speedInBattle!==ctx.combat)showSpeed();
+        hand.sync(flags,now,padOn||document.body.classList.contains('phone-mode'));
+    },start(){padShow();showSpeed();wake();screen.focus({preventScroll:true});}};
 }
 
 export function handlePad(now){

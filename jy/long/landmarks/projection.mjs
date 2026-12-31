@@ -2,8 +2,8 @@
 // The portrait shader expands the map vertically at a uniform scale.
 export function sample(values){
     if(!values||values.length<13)return null;
-    const [x,y,ox,oy,dx,dy,scale,ax,ay,flags,tx,ty,run,pose,legend=0]=values;
-    return {x,y,ox,oy,dx,dy,scale,ax,ay,flags,tx,ty,run,pose,legend,
+    const [x,y,ox,oy,dx,dy,scale,ax,ay,flags,tx,ty,run,pose,legend=0,knock=0]=values;
+    return {x,y,ox,oy,dx,dy,scale,ax,ay,flags,tx,ty,run,pose,legend,knock,
         free:!!(flags&1),moving:!!(flags&2),boat:!!(flags&4),
         ready:!!(flags&8),tall:!!(flags&16),route:!!(flags&32),closed:!!(flags&64)};
 }

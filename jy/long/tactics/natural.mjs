@@ -33,7 +33,6 @@ export class NaturalEncounter extends Encounter{
         this.justWon=false;this.returnTo=null;this.manualWalk=false;this.undoRequested=false;
         if(initial){
             this.retryAllowed=waiting(initial).length>0;
-            if(this.ctx.speed===2)this.speed=2;
         }
         super.restart(easy,initial);
     }

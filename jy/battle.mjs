@@ -1,6 +1,7 @@
 // The board stays in the game canvas. Use native-sized controls for touch
 // and an inert highlight above the pointer for mouse and pen.
 let host, board, layer, dock, mark, hint, state, pointer, rays, targets, keyGuide;
+let quick,quickStamp;
 export function battlePicker(){
     return playing&&!layer.hidden&&(state?.mode==='aim'||state?.mode==='line');
 }
@@ -432,7 +433,7 @@ const sheet=`
   -webkit-text-stroke:.135em #231513;paint-order:stroke fill;text-shadow:0 .06em .08em #131a14d1}
 #battle-layer.phone .pb-caption{
   position:absolute;top:calc(var(--pb-top) + env(safe-area-inset-top,0px) + 13px);left:calc(var(--pb-left) + 11px);
-  max-width:calc(var(--pb-width) - 81px);pointer-events:none;overflow:hidden;white-space:nowrap;
+  max-width:calc(var(--pb-width) - 126px);pointer-events:none;overflow:hidden;white-space:nowrap;
   text-overflow:ellipsis;line-height:1.28;
   border-left:2px solid var(--brass);padding:5px 17px 5px 10px;
   background:linear-gradient(90deg,#0b231fee,#142d29cf 79%,#19363280);color:#fff0d0;
@@ -443,6 +444,7 @@ const sheet=`
   background:linear-gradient(90deg,#0d211f00,#10261fe9 18%,#10261fe9 82%,#0d211f00);
   padding:7px 16px;color:#ffda93;letter-spacing:.10em;
   font-size:clamp(15px,min(3.5dvh,calc((var(--pb-width) - 164px) / var(--letters))),27px)}
+#battle-layer.phone .pb-caption.cast{left:calc(var(--pb-left) + var(--pb-width) * .5 - 28px);max-width:calc(var(--pb-width) - 174px)}
 #battle-layer.phone .pb-caption.result{
   width:var(--pb-width);max-width:none;top:calc(var(--pb-top) + var(--pb-height) * .285);transform:translate(-50%,-50%);
   background:linear-gradient(90deg,#0d211f9c,#10261ff0 20%,#10261ff0 80%,#0d211f9c);
@@ -682,6 +684,103 @@ const sheet=`
 #battle-inspection::backdrop{background:transparent}
 body.inspecting-foe :is(#battle-layer,#battle-sight,#tools,#pad){visibility:hidden!important}
 
+/* Keep quick orders beside the actor's portrait. Target selection gets
+   the entire board back. Ten learned techniques fit in two rows. */
+#battle-layer .duel-quick{
+  --q-gap:clamp(4px,.42cqw,9px);--q-pad:clamp(6px,.56cqw,12px);
+  --q-tile:clamp(157px,14cqw,275px);--q-rest:clamp(80px,7.4cqw,146px);
+  position:absolute;left:32.5%;bottom:3.75%;display:flex;gap:var(--q-gap);
+  width:min(64.75%,calc(var(--cols)*var(--q-tile) + var(--q-rest) + 2 * var(--q-pad)));
+  padding:var(--q-pad);background:linear-gradient(112deg,#142d2bfa,#0d1f20f7);
+  border:1px solid #b69a64;box-shadow:inset 0 0 0 3px #112526,inset 0 0 0 4px #927e5266,0 4px 10px #08111165;
+  pointer-events:auto;user-select:none
+}
+#battle-layer .quick-arts{
+  min-width:0;flex:1;display:grid;gap:var(--q-gap);grid-template-columns:repeat(var(--cols),minmax(0,1fr))
+}
+#battle-layer .duel-quick button{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  min-width:0;min-height:clamp(48px,4.42cqw,88px);padding:.22em .15em;gap:.18em;
+  font:600 clamp(14px,1.36cqw,27px)/1.22 var(--serif);color:#fff0d1;
+  border:1px solid #64816d;background:linear-gradient(125deg,#2d5248,#203e3b);
+  border-radius:2px;cursor:pointer;white-space:nowrap;touch-action:manipulation
+}
+#battle-layer .duel-quick b{display:flex;align-items:center;gap:.34em;max-width:100%;font-weight:inherit}
+#battle-layer .duel-quick b span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+#battle-layer .duel-quick kbd{
+  flex:none;background:#0f2526;color:#f5cd89;border:1px solid #c2a36799;border-radius:3px;
+  font:600 .72em/1.27 var(--ui);min-width:1.4em;padding:0 .18em
+}
+#battle-layer .duel-quick small{
+  font:500 clamp(11px,1cqw,20px)/1.25 var(--ui);max-width:100%;overflow:hidden;text-overflow:ellipsis;
+  font-variant-numeric:tabular-nums;color:#b4e3d3
+}
+#battle-layer .duel-quick [data-instant=true] small{color:#ffd49b}
+#battle-layer .duel-quick .quick-rest{
+  width:var(--q-rest);flex:none;color:#f4d79e;border-color:#a58b57;background:linear-gradient(120deg,#453f2d,#312f26)
+}
+#battle-layer .duel-quick .quick-rest kbd{padding:0 .58em;background:#25281f;color:#ffdf9f}
+#battle-layer .duel-quick button:disabled{cursor:default}
+#battle-layer .duel-quick [data-unavailable=true]{background:#24302f;color:#d7d1be;border-color:#54625c;opacity:.85}
+#battle-layer .duel-quick [data-unavailable=true] small{color:#fdc09d}
+#battle-layer .duel-quick button:enabled:is(:hover,:focus-visible,:active){
+  color:#ffe5a3;border-color:#ecc37b;background:linear-gradient(125deg,#80512d,#5b3b24);
+  box-shadow:inset 0 0 0 2px #382617,inset 0 0 0 3px #d5a96777
+}
+#battle-layer .duel-quick button:enabled:is(:hover,:focus-visible,:active) small{color:#ffefd0}
+#battle-layer .duel-quick[data-touch=true] kbd{display:none}
+#battle-layer .duel-quick[data-touch=true]{--q-rest:0px}
+#battle-layer.wide .duel-quick{
+  left:var(--dw-left);bottom:calc(var(--dw-base) + 2 * var(--duel-row) + 28px);
+  width:clamp(130px,21cqw,180px);max-height:calc(100% - var(--dw-base) - 2 * var(--duel-row) - 78px)
+}
+#battle-layer.wide .duel-quick[data-full=true]{width:clamp(214px,33cqw,275px)}
+#battle-layer.wide .duel-quick .quick-arts{
+  grid-template-columns:minmax(0,1fr);overflow-y:auto;overscroll-behavior-y:contain;
+  touch-action:pan-y;scrollbar-width:thin;scroll-snap-type:y proximity
+}
+#battle-layer.wide .duel-quick[data-full=true] .quick-arts{grid-template-columns:repeat(2,minmax(0,1fr))}
+#battle-layer.wide .duel-quick .quick-arts button{
+  font-size:15px;min-height:45px;touch-action:pan-y;scroll-snap-align:start
+}
+#battle-layer.phone .duel-panel[data-page=orders] .duel-quick{
+  position:static;flex:none;min-width:0;width:100%;padding:0;box-shadow:none;background:none;border:0
+}
+#battle-layer.phone .duel-panel[data-page=orders]:has(.pb-more:not([hidden])) .duel-quick{display:none}
+#battle-layer.phone .duel-quick .quick-arts{
+  display:flex;overflow:hidden;touch-action:pan-y
+}
+#battle-layer.phone .duel-panel[data-page=orders] .duel-quick .quick-arts button{
+  flex:1 1 0;min-width:0;padding:2px 1px;min-height:44px;
+  font-size:15px;gap:2px;touch-action:pan-y
+}
+#battle-layer.phone .duel-panel[data-page=orders] .duel-quick .quick-arts button.quick-cycle{
+  flex:0 0 44px;color:var(--brass);font:14px/1.1 var(--ui)
+}
+#battle-layer.phone .duel-panel[data-page=orders] .duel-quick small{font-size:12px;color:#acdfce}
+#battle-layer.phone .pb-name .pb-distance{display:none}
+@media(orientation:portrait){
+  #battle-layer.phone .duel-panel[data-page=orders][data-fold=false]:has(.duel-quick:not([hidden])):not(:has(.pb-more:not([hidden]))){
+    --gap:clamp(2px,2dvh - 10px,6px);--face:clamp(39px,8dvh - 7px,48px);padding-block:var(--gap)
+  }
+  @media(max-height:819px){
+    #battle-layer.phone .duel-panel[data-page=orders]:has(.pb-distance)>.duel-travel,
+    #battle-layer.phone .pb-name:has(.pb-distance) .pb-counts{display:none}
+    #battle-layer.phone .pb-name .pb-distance{display:block;color:var(--leaf)}
+  }
+  @media(max-height:689px){
+    #battle-layer.phone .duel-panel[data-page=orders][data-tight=true] .pb-status{gap:1px}
+    #battle-layer.phone .duel-panel[data-page=orders][data-tight=true] .pb-name b{font-size:16px}
+    #battle-layer.phone .duel-panel[data-page=orders] button.pb-fold{min-height:39px}
+    #battle-layer.phone .duel-panel[data-page=orders] .pb-primary button{min-height:clamp(40px,7dvh,45px)}
+  }
+}
+@container (max-width:935px){
+  #battle-layer:not(.phone,.wide) .duel-quick{--q-rest:66px}
+  #battle-layer:not(.phone,.wide) .duel-quick[data-full=true] .quick-arts button{font-size:13px}
+  #battle-layer:not(.phone,.wide) .duel-quick[data-full=true] .quick-arts kbd{display:none}
+}
+
 `;
 function element(tag,cls,text){
     const node=document.createElement(tag);
@@ -837,9 +936,136 @@ function dismiss(){
 function locked(s,code){
     return s.busy&&!(s.editable&&(code===2||code===4));
 }
+function quickButton(parent,code,id,art,data){
+    const b=element('button',art?'quick-art':'quick-rest');
+    b.type='button';b.dataset.action=code;b.dataset.index=id;
+    const label=element('b'),key=art?String((id+1)%10):data.space;
+    if(art){
+        label.append(element('kbd','',key),element('span','',art.label));
+        b.append(label,element('small','',art.available?art.shape+' · '+art.info:art.info));
+        b.dataset.instant=String(art.shape.startsWith('十字'));
+        b.dataset.unavailable=String(!art.available);
+        b.title=[art.label,art.level,art.shape,art.info].join(' · ');
+    }else{
+        label.textContent=data.rest;
+        b.append(label,element('kbd','',data.space));
+        b.title=data.rest;
+    }
+    b.setAttribute('aria-keyshortcuts',art?key:'Space');
+    b.setAttribute('aria-label',b.title+' '+key);
+    b.addEventListener('click',e=>{
+        e.preventDefault();e.stopPropagation();
+        if(!b.isConnected||b.disabled||quick.hidden||!state)return;
+        board.focus({preventScroll:true});
+        invoke(state.serial,code,id);
+    });
+    b.addEventListener('keydown',e=>{
+        if(e.key===' '||e.key==='Enter'){if(e.repeat)e.preventDefault();e.stopPropagation();}
+    });
+    parent.append(b);
+}
+// Page entire buttons on narrow screens. Swiping between two techniques
+// must never activate one of them, especially a one-tap cross attack.
+function quickPages(grid){
+    const buttons=Array.from(grid.children);
+    if(buttons.length<=2)return;
+    const pages=Math.ceil(buttons.length/2),next=element('button','quick-cycle');
+    next.type='button';
+    let page=0,start,tap,dragged;
+    function turn(delta){
+        page=(page+delta+pages)%pages;
+        buttons.forEach((b,i)=>b.hidden=Math.floor(i/2)!==page);
+        next.textContent=(page+1)+'/'+pages+' ›';
+        next.setAttribute('aria-label','下一页招式 '+(page+1)+'/'+pages);
+    }
+    next.addEventListener('click',e=>{
+        e.preventDefault();e.stopPropagation();
+        if(!next.disabled)turn(1);
+    });
+    grid.addEventListener('touchstart',e=>{
+        start=e.touches.length===1?e.touches[0]:null;
+        tap=null;dragged=false;
+    },{passive:true});
+    grid.addEventListener('touchmove',e=>{
+        if(!start)return;
+        const t=e.touches[0];
+        if(Math.hypot(t.clientX-start.clientX,t.clientY-start.clientY)>=12)dragged=true;
+    },{passive:true});
+    // guardSecondTap captures a rejected release before it reaches the grid.
+    // On accepted taps use touchend because the browser may swallow the
+    // first compatibility click right after a swipe.
+    grid.addEventListener('pointerup',e=>{
+        if(e.pointerType==='touch'&&e.isPrimary)tap=e.target.closest('button');
+    });
+    grid.addEventListener('touchcancel',()=>{start=null;});
+    grid.addEventListener('touchend',e=>{
+        if(!start)return;
+        const t=e.changedTouches[0],dx=t.clientX-start.clientX,dy=t.clientY-start.clientY;
+        start=null;
+        // Chromium can mark touchend non-cancelable after it has already
+        // suppressed the compatibility click for a horizontal drag.
+        if(e.cancelable)e.preventDefault();
+        if(!dragged&&Math.hypot(dx,dy)<12){
+            if(e.cancelable&&tap&&tap===e.target.closest('button')&&tap.contains(document.elementFromPoint(t.clientX,t.clientY)))
+                tap.click();
+        }else if(!next.disabled&&Math.abs(dx)>=32&&Math.abs(dx)>Math.abs(dy)){
+            turn(dx<0?1:-1);
+        }
+    },{passive:false});
+    grid.append(next);turn(0);
+}
+function showQuick(){
+    const data=playing&&state?.mode==='orders'&&state.shortcuts;
+    const rest=data?.rest&&!compact;
+    if(!data||!rest&&!data.arts.length){
+        if(quick.hidden)return;
+        quick.hidden=true;quickStamp=null;quick.replaceChildren();return;
+    }
+    // The engine redraws the menu while a pointer is down. Keep the same
+    // controls until the acting unit, prices or techniques actually change.
+    const stamp=JSON.stringify([data,compact,wide,phone]);
+    if(stamp!==quickStamp){
+        quickStamp=stamp;quick.replaceChildren();
+        quick.dataset.touch=String(compact);
+        quick.dataset.full=String(data.arts.length>=5);
+        const cols=Math.min(5,data.arts.length);
+        quick.style.setProperty('--cols',cols);
+        if(data.arts.length){
+            const grid=element('div','quick-arts');
+            for(const art of data.arts)quickButton(grid,6,art.id,art,data);
+            if(phone)quickPages(grid);
+            quick.append(grid);
+        }
+        if(rest)quickButton(quick,7,0,null,data);
+    }
+    if(phone){
+        const primary=dock.querySelector('.pb-primary');
+        if(!primary){quick.hidden=true;return;}
+        if(quick.parentNode!==dock)primary.before(quick);
+    }else if(quick.parentNode!==layer)layer.append(quick);
+    quick.hidden=false;
+    for(const b of quick.querySelectorAll('button'))b.disabled=state.busy||b.dataset.unavailable==='true';
+}
+function quickKey(e){
+    if(!playing||!host.active||state?.mode!=='orders'||!state.shortcuts||inspection.open||
+       e.isComposing||e.keyCode===229||e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||
+       e.target?.closest?.('input,textarea,select,button,[contenteditable=true]')||
+       document.querySelector('dialog[open]'))return false;
+    const rest=e.code==='Space',digit=/^(?:Digit|Numpad)([0-9])$/.exec(e.code);
+    if(!rest&&!digit)return false;
+    const index=rest?0:(Number(digit[1])+9)%10;
+    // Even a repeat or an unaffordable slot must never fall through to
+    // the old "confirm whatever row happens to be selected" shortcut.
+    e.preventDefault();e.stopImmediatePropagation();
+    if(!e.repeat&&!state.busy&&(rest?state.shortcuts.rest:state.shortcuts.arts[index]?.available))
+        invoke(state.serial,rest?7:6,index);
+    return true;
+}
 function invoke(serial,code,id){
-    if(!playing||!host.active||!host.api||!state||serial!==state.serial||!compact&&state.mode!=='line')return;
+    if(!playing||!host.active||!host.api||!state||serial!==state.serial||
+       !compact&&state.mode!=='line'&&code!==6&&code!==7)return;
     if(host.api.BattleTap(serial,code,id)){
+        for(const b of quick.querySelectorAll('button'))b.disabled=true;
         for(const b of dock.querySelectorAll('button')){
             const action=Number(b.dataset.action);
             b.disabled=code!==4||!(action===2||action===4);
@@ -975,6 +1201,7 @@ function guardSecondTap(){
     let down,last,reject;
     const start=e=>{
         if(!playing||layer.hidden||!state||!e.isPrimary)return;
+        if(e.currentTarget===layer&&!e.target.closest('.duel-panel,.duel-quick'))return;
         if(e.button===2){last=null;return;}
         if(e.button!==0)return;
         const button=e.target.closest('button');
@@ -1007,12 +1234,12 @@ function guardSecondTap(){
         }
         last={x,y,type,mode,time};
     };
-    for(const node of [board,dock]){
+    for(const node of [board,layer]){
         node.addEventListener('pointerdown',start,true);
         node.addEventListener('pointerup',end,true);
         node.addEventListener('pointercancel',()=>{down=null;reject=null;},true);
     }
-    dock.addEventListener('click',e=>{
+    layer.addEventListener('click',e=>{
         if(!reject||!e.detail||!reject.contains(e.target))return;
         reject=null;e.preventDefault();e.stopImmediatePropagation();
     },true);
@@ -1101,7 +1328,7 @@ function updateSight(){
     const r=board.getBoundingClientRect();
     if(!r.width||!r.height)return;
     const sx=r.width/1920,sy=r.height/1080;
-    const blocks=[dock,turn,score,keyGuide,document.getElementById('tools')]
+    const blocks=[dock,quick,turn,score,keyGuide,document.getElementById('tools')]
         .filter(n=>n&&!n.hidden).map(n=>n.getBoundingClientRect()).filter(b=>b.width&&b.height);
     const covered=(x,y,w,h)=>blocks.some(b=>b.right>x&&b.left<x+w&&b.bottom>y&&b.top<y+h);
     if(s.foes.some(f=>!f.hidden&&!covered(r.left+f.x*sx-4,r.top+f.y*sy-4,8,8)))return;
@@ -1131,6 +1358,7 @@ export function installBattle(ctx){
     const style=element('style','',sheet);document.head.append(style);
     layer=element('div');layer.id='battle-layer';layer.hidden=true;
     dock=element('div','duel-panel');dock.hidden=true;
+    quick=element('div','duel-quick');quick.hidden=true;
     mark=element('div','duel-mark');hint=element('span');
     rays=element('div','duel-rays');targets=element('div','duel-targets');
     pin=element('div','pb-pins');toward=element('button','pb-toward');toward.type='button';toward.hidden=true;
@@ -1196,6 +1424,7 @@ export function installBattle(ctx){
         if(playing&&e.button===2)host.api?.BattleInterrupt?.();
     },true);
     window.addEventListener('keydown',e=>{
+        if(quickKey(e))return;
         if(!playing||!host.active||e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.isComposing||
             document.getElementById('panel')?.open)return;
         if(state?.mode==='aim'&&['Enter','NumpadEnter','Space'].includes(e.code)){
@@ -1221,7 +1450,7 @@ export function syncBattle(active,touchPadOn){
     if(!layer)return;
     const prev=state,resize=invalid;
     syncBoard(active,touchPadOn);
-    if(prev!==state||resize)updateSight();
+    if(prev!==state||resize){showQuick();updateSight();}
 }
 function syncBoard(active,touchPadOn){
     if(!active||!host.api?.BattleSync){
@@ -1356,9 +1585,11 @@ function phoneCard(s,compact=false){
     name.append(element('b','',card.name));
     if(compact)name.append(element('span',card.enemy?'foe':'',card.side));
     else{
-        const counts=element('small');
+        const counts=element('small','pb-counts');
         counts.append(element('span','',d.ours+' '+d.allies),element('span','foe',d.theirs+' '+d.enemies));
         name.append(counts);
+        if(s.mode==='orders'&&s.travel&&s.shortcuts?.arts.length)
+            name.append(element('small','pb-distance',s.travel));
     }
     const colors=['#f18966','#74d3bf','#e5ba68'],bars=element('div','pb-bars');
     for(const [i,b] of card.bars.entries()){

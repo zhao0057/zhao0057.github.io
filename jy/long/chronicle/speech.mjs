@@ -20,7 +20,9 @@ function wrap(text,columns){
      if(stop-i<Math.floor(columns/2))stop=i+columns;
      const start=chars.lastIndexOf('“',stop-1);
      if(start>=i+Math.floor(columns/2)&&chars.indexOf('”',start)>=stop)stop=start;
-     const floor=i+Math.max(Math.floor(columns*2/3),n-columns);
+     // Prefer a natural pause over leaving one short word on the last line.
+     const tail=i+n-stop;
+     const floor=i+Math.max(tail<5?Math.floor(columns*.44):Math.floor(columns*2/3),n-columns);
      for(let j=stop;j>=floor;j--){
        if('。，；：？！、．'.includes(chars[j-1])&&!end(chars[j])){stop=j;break}
      }
@@ -70,7 +72,7 @@ function rim(w,h,extra=''){
  ${shade(3,5,'#000c0b51')}${shade(8,10,'#0008062a')}${rect(0,'#0c1611dc',3)}${rect(2,'#f1c782c5',2)}${rect(9,'#f1c7823a',1)}${corners}${extra}</svg>`;
 }
 
-export function speech({who,name,text,face,image,prior,top,right}){
+export function speech({who,name,text,face,image,prior,top,right,memory}){
  const named=who!=='_'&&!!(name||who);
  const hasFace=named&&face!=null&&!!image;
  const w=hasFace?1504:1240,x=(1920-w)/2,tx=hasFace&&!right?348:72;
@@ -88,11 +90,12 @@ export function speech({who,name,text,face,image,prior,top,right}){
  const body=rows.map(row=>'<span>'+escape(row)+'</span>').join('');
  const mark=`<path d="M${arrow-12} 271l12 9 12 -9" stroke="#f1c782" stroke-width="3"/>`;
  const rewind=prior?'<button type="button" data-act="prior" tabindex="-1" hidden>上句</button>':'';
+ const trace=memory?`<span class="jy-memory" style="top:${u(top?13:645)}">${escape(memory)}</span>`:'';
  return `<div class="jy-speech"><div class="jy-stage">
  <button type="button" class="talkcard jy-panel${hasFace?'':' aside'}${who==='我'?' hero':''}" data-act="next" style="${box(x,top?60:692,w,325)}">
    ${rim(w,325,mark)}${portrait}${header}
    <span class="utter" style="${box(tx,y-pitch/2,1040,n*pitch)};font-size:${u(size)};line-height:${u(pitch)}">${body}</span>
- </button>${rewind}</div></div>`;
+ </button>${trace}${rewind}</div></div>`;
 }
 
 export function choices({title,options}){
@@ -140,6 +143,10 @@ export const speechStyle=`
 .jy-speech .jy-stage .jy-rim{display:block;position:absolute;inset:0;width:100%;height:100%;overflow:visible;
  stroke:none;stroke-width:1;stroke-linejoin:miter;stroke-linecap:butt;fill:none;pointer-events:none}
 .jy-portrait{position:absolute}
+.jy-stage .jy-memory{position:absolute;left:50%;transform:translateX(-50%);
+ color:#f4d9a3;background:#132928ed;box-shadow:inset 0 0 0 ${u(1.5)} #c79858a8;
+ padding:0 ${u(25)};font:500 ${u(26)}/${u(48)} var(--jy-serif);
+ letter-spacing:${u(3)};white-space:nowrap;pointer-events:none}
 .jy-speech .jy-stage button.talkcard .face{
  position:absolute;inset:0;display:block;width:100%;height:100%;aspect-ratio:auto;border:none;box-shadow:none;
  background:linear-gradient(#493d32,#c19b5a);border-radius:0;overflow:hidden}

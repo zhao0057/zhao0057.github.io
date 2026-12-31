@@ -32,6 +32,8 @@ for(const [id,[u,v,cols,rows,gate,market=false]] of Object.entries(layouts)){
 }
 
 export const parcel=p=>p&&!p.original?plans.get(p.id):undefined;
+const settlements=new Set(['juxian','wen','yubi','yanmen','mobei','tieyan','willow','dasheng','shangbao','yufeng']);
+export const settlement=p=>!p.original&&settlements.has(p.id);
 
 // Keep the original approach tile / saves valid. A second approach is valid
 // only within one footstep of a real gate. Even walls straddle two tiles.
@@ -44,8 +46,24 @@ export function nearCity(p,s){
 export function streets(points){
     const blocks=[];
     for(const p of points){
+        if(p.original)continue;
         const a=parcel(p);
-        if(a&&!a.market)blocks.push(a.u,a.v,a.cols,a.rows);
+        if(a)blocks.push(a.u,a.v,a.cols,a.rows);
+        // The village drawings are offset from their walkable approach.
+        // Leave the path, fords, groves and river banks open.
+        else if(settlement(p))
+            blocks.push(p.x-3,p.y-1,2,3);
     }
     return new Int32Array(blocks);
+}
+
+// The interaction halo is wider than the threshold. Only stepping on a
+// threshold itself may enter a place without an explicit click.
+export function threshold(p,m,from=null){
+    if(p.original||m.closed||m.boat)return false;
+    const a=parcel(p);
+    if(!a)return p.x===m.x&&p.y===m.y;
+    if(from&&!(m.x===a.u+a.cols&&from.x>m.x||m.x===a.u-1&&from.x<m.x||
+        m.y===a.v+a.rows&&from.y>m.y||m.y===a.v-1&&from.y<m.y))return false;
+    return a.mouths.some(g=>Math.abs(g.x-m.x)<=.5&&Math.abs(g.y-m.y)<=.5);
 }

@@ -117,7 +117,7 @@ export function townTools({root,stage,nav,tools,align,signal}){
         if(!mounted||!e.target.closest?.('[data-key="F1"]'))return;
         e.preventDefault();e.stopImmediatePropagation();settings();
     },capture);
-    return (action,release)=>{
+    return (action,release,leave)=>{
         mounted?.dispose();
         if(signal.aborted||!tools||!nav||!stage||typeof action!=='function')return;
         const stop=new AbortController(),listen={signal:stop.signal};
@@ -134,6 +134,9 @@ body:not(.phone-mode) #long-town-tools #tools{top:max(2.45%,env(safe-area-inset-
 body:not(.phone-mode) #long-town-tools #tools :is(#find,#party){display:grid}
 `;
         layer.append(style);
+        // Keep the town's own contextual exit in the shared toolbar. Its
+        // label changes with each doorway and the whole button leaves with us.
+        if(leave)nav.prepend(leave);
         const replace=[tools,nav].map(node=>{
             const slot=document.createComment(node.id),hidden=node.hidden;
             node.replaceWith(slot);node.hidden=false;layer.append(node);
@@ -159,7 +162,7 @@ body:not(.phone-mode) #long-town-tools #tools :is(#find,#party){display:grid}
             // The original web controls clear the DOS input queue. A town
             // also owns a walk target and its own set of held arrows.
             if(b.id==='open-tools'||b.id==='edition'){release?.();return}
-            const command=b.hasAttribute('data-journal')?'bag':b.hasAttribute('data-atlas')?'map':
+            const command=b===leave?'leave':b.hasAttribute('data-journal')?'bag':b.hasAttribute('data-atlas')?'map':
                 ({pack:'pack',party:'team',find:'act','move-speed':'speed'})[b.id];
             if(!command)return;
             e.preventDefault();e.stopImmediatePropagation();action(command);
@@ -168,7 +171,7 @@ body:not(.phone-mode) #long-town-tools #tools :is(#find,#party){display:grid}
             if(stop.signal.aborted)return;
             signal.removeEventListener('abort',dispose);stop.abort();
             motions.disconnect();layout.disconnect();
-            replace.forEach(restore=>restore());layer.remove();mounted=null;
+            leave?.remove();replace.forEach(restore=>restore());layer.remove();mounted=null;
         };
         mounted={layer,action,dispose};
         signal.addEventListener('abort',dispose,{once:true});

@@ -2,7 +2,7 @@ import {drawBuilding} from './buildings.mjs';
 import {vista,placement} from './outcrops.mjs';
 import {foreground} from './foreground.mjs';
 import {drawCity} from './cities.mjs';
-import {nearCity,parcel} from './parcels.mjs';
+import {nearCity,parcel,settlement} from './parcels.mjs';
 import {label,project,dist,intersects,citySite} from './projection.mjs';
 
 const css=`
@@ -60,6 +60,33 @@ export function layer(host,api){
     const paint=add(sh,'div','paint'),marks=add(sh,'div','places');
     const toast=add(sh,'div','toast');toast.setAttribute('role','status');
     const posts=new Map();
+    const cities=[];
+    // Probe only occupied pixels. A rectangular button here would also eat
+    // clicks on grass, block held steering and obscure the four gate buttons.
+    // Cache a small alpha mask for each visible city, never read the game GL.
+    function cityAt(pointer){
+        if(root.hidden||!cities.length)return;
+        for(const {q,id,site,box,hero,run} of cities){
+            const r=pointer.bounds;
+            const x=box.x+(pointer.px-r.left)*box.w/r.width;
+            const y=box.y+(pointer.py-r.top)*box.h/r.height;
+            const u=(x-site.x)/site.w,v=(y-site.y)/site.h;
+            if(!(u>=0&&v>=0&&u<1&&v<1))continue;
+            if(Math.abs(x-hero.x)<hero.tile*.17&&y>=hero.y-hero.tile*.94&&y<=hero.y+hero.tile*.08)continue;
+            if(!q.alpha){
+                const small=document.createElement('canvas');
+                small.width=256;small.height=Math.round(256*site.h/site.w);
+                const c=small.getContext('2d');
+                c.drawImage(q.art,0,0,small.width,small.height);
+                q.alpha=c.getImageData(0,0,small.width,small.height);
+            }
+            const {width,height,data}=q.alpha;
+            if(data[4*(Math.floor(v*height)*width+Math.floor(u*width))+3]<160)continue;
+            if(!site.hits)return {id,side:-1,run};
+            const gate=site.hits.findIndex(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y-.35*b.h&&y<=b.y+b.h);
+            return {id,side:gate<0?site.side:gate,run};
+        }
+    }
     let timer=0;
     function notify(message){
         clearTimeout(timer);
@@ -112,8 +139,9 @@ export function layer(host,api){
     function cover(q){
         hide(q.tag);hide(q.pointer);if(q.art){hide(q.art);hide(q.stop);q.other?.forEach(b=>hide(b))}
     }
-    function clear(){for(const q of posts.values())if(q.art)q.art.width=1;posts.clear();paint.replaceChildren();marks.replaceChildren();notify('')}
+    function clear(){cities.length=0;for(const q of posts.values())if(q.art)q.art.width=1;posts.clear();paint.replaceChildren();marks.replaceChildren();notify('')}
     function draw(points,m,box,selected,task){
+        cities.length=0;
         const tight=box.narrow&&box.h<=420;
         root.toggleAttribute('data-tight',tight);
         const hero=project(m,m,box,true);
@@ -153,6 +181,7 @@ export function layer(host,api){
                 veil(q,m,box,hero,x,y,intersects({x,y,w,h},avatar));pos(q.art,x,y);
                 q.art.style.zIndex=String(depth);
                 if(site){
+                    if(!locked&&!m.boat)cities.push({q,id:p.id,site,box,hero,run:m.run});
                     if(!q.other){
                         q.other=site.hits.slice(1).map(()=>paint.appendChild(q.stop.cloneNode()));
                         [q.stop,...q.other].forEach((b,i)=>{b.dataset.gate=i});
@@ -161,6 +190,14 @@ export function layer(host,api){
                         const visible=!locked&&!intersects(area,avatar)&&!box.exclusions.some(r=>intersects(r,area));
                         hot(i?q.other[i-1]:q.stop,area,visible,depth);
                     });
+                }else if(country&&settlement(p)){
+                    // Keep a small easy tap at the centre of the gateway.
+                    // The asymmetric walls, flags and steps use the actual
+                    // paint mask, so grass above a low roof stays walkable.
+                    if(!locked&&!m.boat)cities.push({q,id:p.id,site:drawing,box,hero,run:m.run});
+                    const size=Math.min(44,hit.w*.38,hit.h*.38);
+                    const centre={x:hit.x+(hit.w-size)/2,y:hit.y+(hit.h-size)/2,w:size,h:size};
+                    hot(q.stop,centre,!locked&&!intersects(centre,avatar)&&!far,depth);
                 }else hot(q.stop,hit,!locked&&!overlap&&!far,depth);
             }else if(q.art){hide(q.art);hide(q.stop);q.other?.forEach(b=>hide(b))}
             if(locked){hide(q.tag);hide(q.pointer);continue}
@@ -191,7 +228,7 @@ export function layer(host,api){
             const {tag,pointer}=q;
             const trip=active&&task;
             const arrived=close&&m.free;
-            const cmd=trip==='plan'?'寻路中':trip?'停步':p.original&&arrived?'门前':arrived?'进入':close?'停稳再入':far?'引路':'';
+            const cmd=trip==='plan'?'寻路中':trip==='gate'?'入内':trip?'停步':p.original&&arrived?'门前':arrived||close?'进入':far?'引路':'';
             const state=trip?'moving':arrived&&!p.original?'near':far?'edge':'idle';
             const mode=cmd+state+far+drawKey+(tight?'@'+box.w+'x'+box.h+'#'+tags.length:'');
             hide(tag,false);
@@ -201,7 +238,7 @@ export function layer(host,api){
                 tag.querySelector('svg').outerHTML=far?arrow:trip?stop:vista(p)?.icon||stamp;
                 tag.querySelector('small').innerHTML=(arrived&&!p.original&&drawKey?key:'')+cmd;
                 tag.dataset.state=state;
-                const action=trip?'停止引路':p.original&&arrived?'已到门前':arrived?'进入':'自动走近';
+                const action=trip?'停止引路':p.original&&arrived?'已到门前':arrived?'进入':p.original?'自动走近':'走近并进入';
                 tag.setAttribute('aria-label',action+' · '+p.name);
                 tag.title=(arrived&&p.original?'从原入口进入':action+' '+p.name)+'　'+p.x+' · '+p.y;
                 tag.disabled=p.original&&arrived;
@@ -225,5 +262,5 @@ export function layer(host,api){
             if(!pointer.hidden)pos(pointer,n.x-10,p.original?n.y-32:n.y-12);
         }
     }
-    return {root,sh,notify,draw,clear,dispose(){clearTimeout(timer);root.remove()}};
+    return {root,sh,notify,draw,clear,cityAt,dispose(){clearTimeout(timer);root.remove()}};
 }

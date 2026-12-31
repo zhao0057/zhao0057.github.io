@@ -1,5 +1,5 @@
 import {sample,bounds,outdoors,dist} from './projection.mjs';
-import {nearCity,streets,parcel} from './parcels.mjs';
+import {nearCity,streets,parcel,threshold} from './parcels.mjs';
 import {layer} from './posts.mjs';
 
 // The overlay is exclusive to the expansion. LongMap() samples only the
@@ -25,7 +25,8 @@ export function installLandmarks({
     const byId=new Map();
     const beside=(p,m)=>dist(m,p)<=1||nearCity(p,m);
     let list=[],guideId=null,trial=null,run=null,busy=false,dirty=true,layout=null;
-    let previous='',lastLayout=0,frame,held=null,eDown=false,lastAction=0;
+    let previous='',lastLayout=0,frame,held=null,lastAction=null,lastCell=null;
+    const entryKeys=new Set(['KeyE','KeyF','Enter','NumpadEnter','Space']),pressed=new Set();
     const refresh=()=>{dirty=true};
     function setPoints(values){
         byId.clear();
@@ -40,7 +41,7 @@ export function installLandmarks({
         list=[...byId.values()];
         pendingStreets=streets(list);
         if(trial&&!byId.has(trial.id))release(true);
-        previous='';ui.clear();refresh();
+        previous='';lastCell=null;ui.clear();refresh();
     }
     function guide(id){
         guideId=id==null?null:String(id);
@@ -75,8 +76,17 @@ export function installLandmarks({
         const a=trial;
         if(m?.closed&&a.scene<0){release(true,m);return}
         if(!m||m.run!==a.run){release();return}
+        if(a.mode==='gate'){
+            if(a.x!==m.x||a.y!==m.y||m.route||m.boat){release();return}
+            if(m.free&&!held)arrive(byId.get(a.id),m);
+            return;
+        }
         if(a.mode==='walk'){
-            if(!m.route||m.tx!==a.tx||m.ty!==a.ty)release();
+            if(m.route){
+                if(m.tx!==a.tx||m.ty!==a.ty)release();
+            }else if(a.enter&&m.x===a.tx&&m.y===a.ty&&!m.boat){
+                settle(byId.get(a.id),m);
+            }else release();
             return;
         }
         if((m.x!==a.sx||m.y!==a.sy)&&a.started){
@@ -92,11 +102,12 @@ export function installLandmarks({
                 a.tx=live.tx;a.ty=live.ty;a.mode='walk';refresh();return;
             }
         }
+        if(r===2&&a.enter){settle(byId.get(a.id),m);return}
         if(r===-1)ui.notify('此处暂时走不到，试试沿岸绕行或乘船。');
         else if(r===-2)ui.notify('此处无法落脚，请重新选路。');
         release();
     }
-    function walkTo(id,side=-1){
+    function walkTo(id,side=-1,enterOnArrival=false){
         const m=current();
         if(!m)return false;
         const p=locate(byId.get(String(id)),m);
@@ -107,8 +118,9 @@ export function installLandmarks({
         // still use the original coordinates carried by the place record.
         const g=parcel(p)?.mouths[side];
         const goal=g?{x:Math.floor(g.x),y:Math.floor(g.y)}:p;
-        if(dist(m,goal)<=Number(p.original)&&!m.boat&&m.free)return true;
-        trial={id:p.id,x:goal.x,y:goal.y,scene:p.scene,sx:m.x,sy:m.y,run:m.run,mode:'plan',started:false};
+        if(dist(m,goal)<=Number(p.original)&&!m.boat&&m.free)return !enterOnArrival||p.original||arrive(p,m);
+        trial={id:p.id,x:goal.x,y:goal.y,scene:p.scene,sx:m.x,sy:m.y,run:m.run,mode:'plan',started:false,
+            enter:enterOnArrival&&!p.original};
         ui.notify('');refresh();
         advance(m);
         return !!trial;
@@ -119,18 +131,22 @@ export function installLandmarks({
             list.find(p=>!p.original&&dist(m,p)===1)||
             list.find(p=>nearCity(p,m));
     }
+    function settle(p,m){
+        release();
+        if(!p||p.original||m.boat||m.closed||!beside(p,m))return;
+        if(m.moving)api.CancelWalk();
+        // The avatar reaches the last cell a few ticks before input becomes
+        // available. Keep the same intent, tied to this cell and run only.
+        trial={id:p.id,mode:'gate',x:m.x,y:m.y,run:m.run,scene:-1};
+        if(m.free&&!held)arrive(p,m);
+    }
     function arrive(p,m){
         if(!p||p.original||busy||!m||m.closed||m.boat||!beside(p,m))return false;
-        if(!m.free){
-            if(m.route)api.CancelWalk();
-            release();
-            ui.notify('停稳后再进入'+p.name+'。');
-            return true;
-        }
+        if(!m.free)return false;
         const state=getState?.();
         if(state&&(state.kind!=='world'||!state.free||state.x!==m.x||state.y!==m.y||
             state.run!=null&&state.run!==m.run)){
-            ui.notify('等脚步停稳，再点入口。');return true;
+            release();return false;
         }
         release();busy=true;ui.root.hidden=true;
         // Do not carry a click or a key through into the next region.
@@ -140,7 +156,7 @@ export function installLandmarks({
         }).finally(()=>{busy=false;refresh()});
         return true;
     }
-    function choose(id,wasNear,side){
+    function choose(id,side){
         const m=current();
         if(!m)return;
         const p=locate(byId.get(id),m);
@@ -149,12 +165,8 @@ export function installLandmarks({
             release(true,m);
             ui.notify('已停止赶路。');return;
         }
-        if(wasNear&&!p.original&&beside(p,m)&&!m.boat){arrive(p,m);return}
-        if(!wasNear&&beside(p,m)&&!m.boat&&!p.original){
-            if(m.route)api.CancelWalk();
-            return;
-        }
-        walkTo(id,side);
+        if(!p.original&&beside(p,m)&&!m.boat){settle(p,m);return}
+        walkTo(id,side,true);
     }
     function eventPost(e){
         const path=e.composedPath();
@@ -167,23 +179,27 @@ export function installLandmarks({
         const m=current(),p=byId.get(b.dataset.id);
         if(!m||!p||(m.closed&&!p.original))return;
         block(e);b.setPointerCapture(e.pointerId);
-        // A long touch begun on the last stride is not consent to enter
-        // the region, even if its caption switches before the release.
+        // Remember the pressed gate so releasing on a reflowed label cannot
+        // enter another region.
         held={key:e.pointerId,id:p.id,side:b.dataset.gate,x:e.clientX,y:e.clientY,run:m.run,sx:m.x,sy:m.y,
             near:m.free&&!p.original&&beside(p,m)&&!m.boat,
             type:e.pointerType,wasTrip:trial?.id===p.id};
+    });
+    const wandered=(e,h)=>Math.hypot(e.clientX-h.x,e.clientY-h.y)>(h.type==='mouse'?9:19);
+    listen(ui.sh,'pointermove',e=>{
+        if(held?.key===e.pointerId&&wandered(e,held))held.dragged=true;
     });
     listen(ui.sh,'pointerup',e=>{
         if(!held||held.key!==e.pointerId)return;
         const h=held;held=null;block(e);
         const m=current();
-        if(Math.hypot(e.clientX-h.x,e.clientY-h.y)>(h.type==='mouse'?9:19)||m?.run!==h.run)return;
+        if(h.dragged||wandered(e,h)||m?.run!==h.run)return;
         if(h.near&&(m.x!==h.sx||m.y!==h.sy)&&!h.wasTrip)return;
         if(h.wasTrip&&trial?.id!==h.id)return;
         const t=performance.now();
-        if(t-lastAction<210)return;
-        lastAction=t;
-        choose(h.id,h.near,h.side);
+        if(lastAction?.id===h.id&&lastAction.run===h.run&&t-lastAction.t<210)return;
+        lastAction={t,id:h.id,run:h.run};
+        choose(h.id,h.side);
     });
     for(const ev of ['pointercancel','lostpointercapture'])listen(ui.sh,ev,e=>{
         if(held?.key===e.pointerId)held=null;
@@ -192,12 +208,15 @@ export function installLandmarks({
         const b=eventPost(e);
         if(!b)return;
         block(e);
-        if(e.detail===0)choose(b.dataset.id,b.dataset.state==='near',b.dataset.gate);
+        if(e.detail===0)choose(b.dataset.id,b.dataset.gate);
     });
-    listen(ui.sh,'contextmenu',block);
+    listen(ui.sh,'contextmenu',e=>{
+        block(e);held=null;
+        if(trial){release(true);ui.notify('已停止赶路。')}
+    });
     listen(window,'pointerdown',e=>{
         if(e.composedPath().includes(ui.root))return;
-        if(trial?.mode==='plan')release();
+        if(trial&&e.target!==document.getElementById('move-speed'))release();
     },true);
     function shortcut(){
         const m=current();
@@ -211,21 +230,24 @@ export function installLandmarks({
         const b=eventPost(e);
         if(b&&['Enter','NumpadEnter','Space'].includes(e.code)){
             block(e);
-            if(!e.repeat&&!b.disabled)choose(b.dataset.id,b.dataset.state==='near',b.dataset.gate);
+            if(!e.repeat&&!b.disabled)choose(b.dataset.id,b.dataset.gate);
             return;
         }
-        if(e.code==='KeyE'){
-            if(e.repeat){if(eDown)block(e);return}
-            eDown=shortcut();if(eDown)block(e);
-        }else if(trial?.mode==='plan'&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD',
+        // The same action keys work at the town gate and inside it. Keep
+        // native dialog, form and toolbar activation when those have focus.
+        if(entryKeys.has(e.code)&&!e.target?.closest?.('button,a,dialog,[role="button"]')){
+            if(e.repeat){if(pressed.has(e.code))block(e);return}
+            if(shortcut()){pressed.add(e.code);block(e);return}
+        }
+        if(trial&&!e.repeat&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD',
             'Escape','Enter','NumpadEnter','Space','KeyI','KeyB'].includes(e.code))release();
     },true);
-    listen(window,'keyup',e=>{if(e.code==='KeyE'&&eDown){eDown=false;block(e)}},true);
+    listen(window,'keyup',e=>{if(pressed.delete(e.code))block(e)},true);
     listen(document.getElementById('find'),'click',e=>{if(shortcut())block(e)},true);
     listen(document.querySelector('#pad .commands .okay'),'pointerdown',e=>{
         if(e.isPrimary&&e.button===0&&shortcut())block(e);
     },true);
-    listen(window,'blur',()=>{held=null;eDown=false;release()});
+    listen(window,'blur',()=>{held=null;pressed.clear();release()});
     const resize=new ResizeObserver(refresh);
     resize.observe(canvas);resize.observe(host);
     listen(window,'resize',refresh);
@@ -233,14 +255,25 @@ export function installLandmarks({
         const m=current();
         if(!m){
             if(!ui.root.hidden){ui.root.hidden=true;ui.notify('')}
-            held=null;release();previous='';return;
+            held=null;lastCell=null;release();previous='';return;
         }
         if(run!==m.run){
             if(run!==null)release();
             run=m.run;refresh();
         }
         if(ui.root.hidden){ui.root.hidden=false;refresh()}
-        advance(m);
+        const from=lastCell;lastCell=m;
+        if(trial)advance(m);
+        else if(from&&from.run===m.run&&!held&&!m.closed&&!m.boat&&!m.route){
+            const step=dist(from,m);
+            let gate;
+            if(step===1&&(!from.route||from.tx===m.x&&from.ty===m.y))
+                gate=list.find(p=>threshold(p,m,from.route?null:from)&&!threshold(p,from));
+            else if(!step&&from.knock!==m.knock)
+                gate=list.find(p=>parcel(p)&&threshold(p,m));
+            if(gate)settle(gate,m);
+        }
+        if(busy)return;
         const desired=trial?.id??guideId;
         const id=m.closed&&!byId.get(desired)?.original?null:desired;
         const signature=[m.x,m.y,m.ox,m.oy,m.dx,m.dy,m.scale,m.ax,m.ay,m.flags,m.pose,m.legend,id,trial?.mode].join('|');
@@ -267,5 +300,16 @@ export function installLandmarks({
         release(true);abort.abort();resize.disconnect();
         cancelAnimationFrame(frame);ui.dispose();
     }
-    return {setPoints,guide,walkTo,refresh,dispose};
+    function cityTap(pointer){
+        if(!allowed())return;
+        const target=ui.cityAt(pointer);
+        if(!target)return;
+        // Remember the building at press time. The camera may have moved
+        // by the time the native gesture recognizer accepts the release.
+        return ()=>{
+            const m=current();
+            if(m&&m.run===target.run&&!m.closed&&!m.boat)choose(target.id,target.side);
+        };
+    }
+    return {setPoints,guide,walkTo,refresh,dispose,cityTap};
 }
