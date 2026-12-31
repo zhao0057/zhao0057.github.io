@@ -1066,10 +1066,23 @@ export class View{
     c.setTransform(r,0,0,r,0,0);
     this.vignette(c,r,nowTime);
     if(this.talk||B)return;
+    // A prop and the item resting on it can both be clickable. Keep both
+    // hit areas but put one name above the topmost visible part of the event.
+    let eventLabels;
     for(const [ev,X,Y]of labels){
       if(this.tip&&ev.id===this.tip.id&&ev.kind===this.tip.kind)continue;
-      const title=ev.name||ev.verb;
-      this.label(c,ev,title,(X-this.ox)*z,(Y-this.oy)*z);
+      const x=(X-this.ox)*z,y=(Y-this.oy)*z;
+      if(ev.kind!=='event'){
+        this.label(c,ev,ev.name||ev.verb,x,y);
+        continue;
+      }
+      if(!this.labelVisible(x,y))continue;
+      eventLabels??=new Map();
+      const prev=eventLabels.get(ev.id);
+      if(!prev||y<prev.y)eventLabels.set(ev.id,{ev,x,y});
+    }
+    if(eventLabels)for(const {ev,x,y} of eventLabels.values()){
+      this.label(c,ev,ev.name||ev.verb,x,y);
     }
     if(this.tip&&!(g.sc===21&&this.tip.id>=1&&this.tip.id<=9)){
       const t=this.tip,p=this.project(t.x,t.y);
@@ -1106,10 +1119,16 @@ export class View{
       }
     }return null;
   }
+  labelVisible(x,y,hot=false){
+    return x>=-110&&(hot||y>=-65)&&x<=this.w+110&&y<=this.h+80;
+  }
   label(c,data,text,x,y,hot=false){
-    if(x<-110||(!hot&&y<-65)||x>this.w+110||y>this.h+80)return;
+    if(!this.labelVisible(x,y,hot))return;
     const f=clamp(this.h*.023,16,24);c.save();c.font='bold '+f+'px KaiTi,STKaiti,serif';c.textAlign='center';c.textBaseline='middle';
     const w=c.measureText(text).width+28,h=f+15;
+    // Object anchors are just above the art. At distant zoom the tag
+    // remains legible at a fixed screen size and must clear the object.
+    if(!hot&&data.kind==='event'&&data.face<0)y-=h/2;
     x=clamp(x,w/2+7,this.w-w/2-7);
     // An estate can tower over the whole viewport. Keep the full label
     // below the HUD even when it is clamped at the top of the screen.
