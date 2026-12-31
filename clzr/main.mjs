@@ -82,7 +82,7 @@ class App extends UI{
     try{
       this.clearNotice();this.busy=true;this.active=false;this.halt(true);this.fighter=null;this.hudkey=null;
       this.g=new Game(this.db,this.buf,validate(this.db,s));this.g.checkPosition();this.speechArt(0);
-      v.g=this.g;v.battle=null;v.talk=false;v.mapkey='';v.land.reset();v.anim.clear();this.follow();
+      v.g=this.g;v.battle=null;v.talk=false;v.exchange=null;v.mapkey='';v.land.reset();v.anim.clear();this.follow();
       this.lastTick=now();this.cover.hidden=true;this.hud.hidden=true;this.guide.hidden=true;
       $('veil').classList.add('on');
       await v.load();v.draw();this.song();await this.shade(false);
@@ -96,7 +96,7 @@ class App extends UI{
     }catch(error){
       this.g=prev.game;this.saveSession=prev.session;this.savedAt=prev.savedAt;
       this.lastTick=now();this.busy=false;this.active=prev.active;this.hudkey=null;
-      this.halt(true);v.g=this.g;v.battle=null;v.talk=false;v.mapkey='';v.land.reset();v.anim.clear();this.follow();
+      this.halt(true);v.g=this.g;v.battle=null;v.talk=false;v.exchange=null;v.mapkey='';v.land.reset();v.anim.clear();this.follow();
       $('veil').classList.remove('on');
       if(this.active){this.cover.hidden=true;this.refresh();this.song()}
       else this.title();
@@ -112,7 +112,7 @@ class App extends UI{
     const original=structuredClone(g.s);let silent=true,rested=false;
     const restore=async()=>{
       g.s=fallback||original;g.reindex();v.directing=null;v.anim.clear();v.mapkey='';v.land.reset();this.follow();this.hudkey=null;
-      v.talk=false;v.battle=null;v.player=null;this.fighter=null;this.next=null;this.panel=null;
+      v.talk=false;v.exchange=null;v.battle=null;v.player=null;this.fighter=null;this.next=null;this.panel=null;
       this.modal.innerHTML='';this.play.innerHTML='';this.skip=false;$('veil').classList.remove('on');
       this.song();try{await v.load()}finally{this.busy=false;this.refresh()}
     };
@@ -127,7 +127,7 @@ class App extends UI{
       if(e.type==='talk')return this.talk(e);
       if(e.type==='paint'){v.dirty=true;return}
       if(['ask','shop','fight'].includes(e.type)){
-        this.skip=false;v.talk=false;v.dirty=true;
+        this.skip=false;v.talk=false;v.exchange=null;v.dirty=true;
         if($('veil').classList.contains('on'))await this.shade(false);
       }
       if(e.type==='ask')return this.storyChoice(e);
@@ -147,7 +147,7 @@ class App extends UI{
       if(e.type==='locate'){v.camera=null;v.player=null;v.dirty=true;return}
       if(e.type==='walk'||e.type==='pan'){
         const walking=e.type==='walk',panned=!!v.camera,origin=v.camera||v.subject;
-        v.talk=false;
+        v.talk=false;v.exchange=null;
         if(e.faded||$('veil').classList.contains('on')){if(walking)v.camera=null;return}
         const track=walking&&walkTrack(g,e);
         const dist=walking?track.distance:Math.abs(e.toX-origin.x)+Math.abs(e.toY-origin.y);
@@ -185,14 +185,14 @@ class App extends UI{
       // dialogue, revealing a hidden cut or changing the skip path.
       if(end==='ok'&&v.camera&&!this.skip&&original.scene===g.sc&&!$('veil').classList.contains('on')){
         const from=v.camera,to=g.s,dist=manhattan(from,to);
-        v.talk=false;
+        v.talk=false;v.exchange=null;
         if(dist>.01)await tween(clamp(88*dist/this.opt.roomSpeed,145,650),t=>{
           const f=ease(t);
           v.camera={x:from.x+(to.x-from.x)*f,y:from.y+(to.y-from.y)*f};
           v.dirty=true;
         });
       }
-      v.directing=null;this.skip=false;v.talk=false;this.follow();
+      v.directing=null;this.skip=false;v.talk=false;v.exchange=null;this.follow();
       this.next=null;this.play.innerHTML='';$('veil').classList.remove('on');
       if(end==='loss'){
         const retry=await this.ask('此战惜败','重新挑战','返回战前','重新挑战会从本次事件开始。');

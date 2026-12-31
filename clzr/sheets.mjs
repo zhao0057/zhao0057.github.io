@@ -1,4 +1,4 @@
-import {button as b,wrap,head,pic,bar,clock} from './ui.mjs';
+import {button as b,wrap,head,pic,bar,clock,spokenText} from './ui.mjs';
 import {standDown,waitingSpot} from './muster.mjs';
 import {talkName} from './residents.mjs';
 import {esc,icon} from './view.mjs';
@@ -194,7 +194,8 @@ export const sheets={
     const g=this.g,db=g.db,events=[...g.s.journal].reverse(),selected=events[index];
     const title=head('江湖行记');
     const line=(code,p,scene)=>{
-      const a=db.events[code];return [a[p+3]===2?'':talkName(g,scene,a[p+2],db.talk[a[p+1]]),db.talk[a[p+1]]];
+      const a=db.events[code],n=a[p+1],raw=db.talk[n];
+      return [a[p+3]===2?'':talkName(g,scene,a[p+2],raw),spokenText(n,raw)];
     };
     const options=events.map(([code,scene,pcs],j)=>{
       const item=pcs.map(p=>line(code,p,scene)),who=item.find(l=>l[0]&&l[0]!==g.s.name)?.[0]||item[0]?.[0];

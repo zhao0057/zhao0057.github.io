@@ -189,8 +189,10 @@ export function drawActor(ctx,x,y,opt={},tile=128) {
       const h=unit*guests[id][1],w=h*fig.naturalWidth/fig.naturalHeight;
       ctx.translate(x+dx,y+dy);
       ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-      // The empty sleeve must remain on the correct arm on both sides of the room.
-      if(flip&&![125,139,163,177,180,193].includes(id))ctx.scale(-1,1);
+      // Preserve the original wearer's handedness. Only verified alternate
+      // identities can use their left-facing idle pose during a conversation.
+      const borrowed=opt.borrowed&&phase==='idle'&&!opt.battle&&[125,139,163,177,193].includes(id);
+      if(flip&&(borrowed||![125,139,163,177,180,193].includes(id)))ctx.scale(-1,1);
       ctx.drawImage(fig,-w*.525,-h*.982,w,h);
     }else void acquire(name).catch(()=>{});
   }else sprite(ctx,page,key,x+dx,y+dy,scale,flip);

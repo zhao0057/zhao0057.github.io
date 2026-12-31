@@ -138,7 +138,9 @@ export const guests={
  250: ["周芷若",0.955,340],
  251: ["王保保",1.055,333],
  252: ["穆人清",1,308],
- 253: ["鲜于通",1.01,349]
+ 253: ["鲜于通",1.01,349],
+ 254: ["少林木人",0.91,274],
+ 255: ["少林铜人",0.94,274]
 };
 export const residentFaces=Object.fromEntries(Object.entries(guests).map(([id,[name]])=>[name,Number(id)]));
 if(residentFaces.无尘道长)residentFaces.无尘=residentFaces.无尘道长;

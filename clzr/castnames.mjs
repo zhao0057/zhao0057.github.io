@@ -33,6 +33,7 @@ const local={
   '66/0':[2566,253], // 576 / 2520, 578 / 2522, 579 / 2523
   '72/7':[3527,216], // battle 151 and item 231, not the toad in Wuliang.
   '74/3':[2568,40],'74/11':[2977,20], // 398/400 and 412/413 / 1558
+  '81/4':[2591,'陆大有'], // 754 installs 六猴 only for this exchange.
   '82/1':[3039,'牢中人',26], // 804 / 3260-3276 withholds the prisoner's introduction.
   '95/6':[2707,198],'95/7':[2695,181],'95/8':[3054,180], // 365 / 1372 and 362 / 1365-1368
   '95/12':[2589,183],'95/13':[2702,182], // 363 / 1369 and 364 / 1371
@@ -49,6 +50,28 @@ const goldDragon=[
   [337,1237,'贝克汉姆'],[336,1236,'齐达内'],[338,1238,'罗那个弟弟噢'],[335,1235,'费哥'],
   [333,1233,'劳尔'],[334,1234,'罗姓弟子'],[332,1232,'鲁尼'],[331,1231,'米卢'],
 ];
+
+// Scene -> [MOD face, displayed name, dialogue lines]. Resolve from the line
+// itself so a journal opened after a reveal preserves each earlier greeting.
+const spokenNames={
+  28:[[50,'萧峰',[2428,2430,2436,2452,2461,2463,2465,2467,2476,2477,2485,2508,2489,2491]]],
+  40:[[208,'王家公子',[3066,3079,3082]],[208,'王氏门人',[3075,3077,3078]]],
+  // 589: the stranger may just laugh (2560). He introduces himself as
+  // He Shiwo on 2561 and the script changes to Huo Du's face on 2565.
+  60:[[207,'何师我',[2561,2563]]],
+  81:[[195,'陆大有',[3000,3003]]], // 750/2988 identifies 六猴, 754/3002 calls to him.
+  // Four branches of 882 share the opening 3441. Some later replies are
+  // shared as well, so a line number alone cannot identify the speaker.
+  83:[
+    [257,'厨子',[3462,3464,3466,3468,3470]],
+    [258,'柳无色',[3471,3464,3466,3473,3475]],
+    [259,'小虾米',[3443,3445,3447,3449,3451]],
+    [260,'小小猪',[3453,3445,3457,3459,3461]],
+  ],
+  // Event 375 borrows school faces. War 167 and the four visitors in
+  // encounters.mjs identify them separately from the Chang Le attendants.
+  94:[[203,'范一飞',[1412]],[195,'吕正平',[1415]],[191,'高三娘子',[1417]],[192,'风良',[1419]]],
+};
 
 // In the MOD the same portrait index is also used for unrelated groups.
 // Bind the HUD, spoken name and journal to one local identity. Never change
@@ -87,7 +110,14 @@ export function roleInScene(g,id,code,d,face){
     return {name:'铁掌帮众',actor:[97,88,94,80][id-6]};
   if(scene===60&&code===2585&&script===368)
     return {name:'丁氏门人',actor:({22:76,23:95,24:81})[id]};
+  // 589 swaps the beggar's costume after 2564, before the reply from 84.
+  // The temporary slot has no script, so the generic lookup selects Wen Qingqing.
+  if(scene===60&&id===20&&code===3569&&script===0)return {face:84,name:g.who(84)};
   if(scene===17&&id===13&&code===3047)return {name:'清兵',actor:88};
+  if(scene===40){
+    if(id===30&&code===3049&&script===761)return {name:'王家公子'};
+    if(id===31&&code===3387&&(script===764||script===765))return {name:'王氏门人'};
+  }
   if(scene===6){
     const entry=mongolia[id];
     return entry?.[0]===code?resolve(g,entry):null;
@@ -114,6 +144,9 @@ export function roleInScene(g,id,code,d,face){
 
 export function speakerName(g,scene,face,line){
   const said=n=>line===g.db.talk[n];
+  for(const [id,name,lines] of spokenNames[scene]??[]){
+    if(face===id&&lines.some(said))return name;
+  }
   const group=affiliation(scene,face);
   if(group)return group;
   // Taiwan's event 89 reuses the Kangxi dialogue face for two Chen family

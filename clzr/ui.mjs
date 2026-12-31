@@ -1,4 +1,5 @@
 import {talkName} from './residents.mjs';
+import {speakerPortrait,closeup} from './art/speech.mjs';
 import {esc,portrait,portraitFrame,icon,wait,now} from './view.mjs';
 import {clamp,heroFace,SAVEKEY,validate} from './game.mjs';
 export const $=id=>document.getElementById(id);
@@ -12,6 +13,23 @@ export const pic=(id,style='')=>{
 export const bar=(val,max,css='')=>'<div class="bar '+css+'"><b style="width:'+clamp(100*val/(max||1),0,100)+'%"></b></div>';
 export const clock=t=>String(Math.floor(t/3600000)).padStart(2,'0')+':'+String(Math.floor(t/60000)%60).padStart(2,'0');
 export const clampVol=n=>clamp(Number(n)||0,0,1);
+// The DOS text included hard column padding and used a closing glyph at
+// both ends of certain quotations. Format for the page and the two readers.
+// Preserve the raw text for scene-name overrides, scripts, saves and replay.
+const paddedLines=new Set([493,527,775,846,1511,1517,1552,2632,2672,3254,3258,3535,3559,3580,3682]);
+export function spokenText(n,line){
+  if(!line)return line;
+  if(paddedLines.has(n))line=line.replace(/[ 　]+/g,'');
+  if(n===3049)line=line.replace('‘嵩山十三太保”','“嵩山十三太保”');
+  if(line.includes('”')){
+    const count=line.match(/[“”]/g).length;
+    if(count%2===0){
+      let j=0;
+      line=line.replace(/[“”]/g,()=>j++%2?'”':'“');
+    }
+  }
+  return line;
+}
 export class Sound{
   constructor(pref){
     this.pref=pref;this.audio=new Audio();this.audio.loop=true;this.audio.preload='none';this.track=0;
@@ -161,10 +179,10 @@ export class UI{
   speechArt(id){
     const pool=this.speechPics??=new Map();
     if(pool.has(id))return pool.get(id);
-    const img=new Image(),zoom=portraitFrame(id);
+    const img=new Image(),bust=closeup(id,img),zoom=!bust&&portraitFrame(id);
     img.alt='';img.draggable=false;
     if(zoom){img.className='guest';img.style.height=zoom+'%'}
-    const rec={img,loaded:false};
+    const rec={img,loaded:false,left:bust?.left??false};
     rec.ready=new Promise(resolve=>{
       img.onload=async()=>{
         try{await img.decode()}catch{}
@@ -173,7 +191,7 @@ export class UI{
         resolve(rec.loaded);
       };
       img.onerror=()=>{if(pool.get(id)===rec)pool.delete(id);resolve(false)};
-      img.src=portrait(id);
+      img.src=bust?.url??portrait(id);
     });
     if(pool.size>=12)pool.delete([...pool.keys()].find(k=>k!==0));
     pool.set(id,rec);
@@ -181,14 +199,15 @@ export class UI{
   }
   async talk(e){
     const g=this.g,face=g.speaker(e.face),hero=heroFace(face),story=e.side===2,reverse=e.side===1||e.side===4;
-    const portraitId=g.db.faces[face]??0;
+    const portraitId=speakerPortrait(g,e);
     const speaker=story?'':talkName(g,g.sc,face,e.text),who=esc(speaker);
+    this.view.exchange={...e,face,speaker};
     this.view.talk=true;this.view.dirty=true;
     const open=e.code===691,canSkip=open||this.repeated;
     const tools=(this.history.length>1?button('recap','回看','minor'):'')+(canSkip?button('skip','略过','minor'):'');
     const box='<div class="talkpad"><div class="panel dialogue '+(story?'narrate':reverse?'reverse':'')+'">'+
-      (story?'':'<figure class="portrait"><span class="signature" aria-hidden="true">'+esc(Array.from(speaker)[0]??'')+'</span></figure>')+'<section class="speech"><div class="row spread"><h3>'+who+'</h3><div class="row">'+tools+'</div></div><p></p></section><span class="continue">⌄</span></div></div>';
-    const chars=Array.from(e.text);
+      (story?'':'<figure class="portrait"><span class="signature" aria-hidden="true">'+esc(Array.from(speaker)[0]??'')+'</span></figure>')+'<section class="speech"><div class="row spread"><h3>'+who+'</h3><div class="row">'+tools+'</div></div><p></p><span class="continue" aria-hidden="true">⌄</span></section></div></div>';
+    const chars=Array.from(spokenText(e.n,e.text));
     let from=0;
     do{
       const promise=this.page(box,(k,done)=>{
@@ -201,6 +220,8 @@ export class UI{
       });
       if(!story){
         const slot=this.play.querySelector('figure'),art=this.speechArt(portraitId);
+        slot.dataset.art=String(portraitId);slot.dataset.face=String(face);
+        slot.classList.toggle('looks-left',art.left);
         if(art.loaded)slot.replaceChildren(art.img);
         else art.ready.then(ok=>{if(ok&&slot.isConnected)slot.replaceChildren(art.img)});
       }
@@ -227,7 +248,7 @@ export class UI{
     }while(from<chars.length&&!this.skip);
   }
   recap(back=()=>this.hide()){
-    const lines=this.history.map(t=>'<div><b>'+esc(t.side===2?'':talkName(this.g,this.g.sc,t.face,t.text))+'</b><p>'+esc(t.text)+'</p></div>').join('');
+    const lines=this.history.map(t=>'<div><b>'+esc(t.side===2?'':talkName(this.g,this.g.sc,t.face,t.text))+'</b><p>'+esc(spokenText(t.n,t.text))+'</p></div>').join('');
     this.show(wrap(head('方才交谈')+'<div class="scroll recall">'+lines+'</div>','recap'),back,{key:k=>{if(k.toLowerCase()==='r'){back();return true}}});
     const body=this.modal.querySelector('.recall');body.scrollTop=body.scrollHeight;
   }

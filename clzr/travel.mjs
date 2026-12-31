@@ -3,6 +3,7 @@ import {esc,now} from './view.mjs';
 import {$,writeSetting} from './ui.mjs';
 import {stepRule,headings,directions,stickDirection} from './stride.mjs';
 import {roomTarget} from './residents.mjs';
+import {nearbyPortrait} from './art/speech.mjs';
 import {toolbar,vector} from './controls.mjs';
 export const travel={
   // Motion is transient. Save files contain only completed cells, never a half step.
@@ -38,7 +39,7 @@ export const travel={
     if(g.sc<0&&details){const el=this.hud.querySelector('.place small');if(el&&el.textContent!==details)el.textContent=details}
     this.view.tip=this.path.length||this.step?null:this.nearest();this.view.dirty=true;
     const tip=this.view.tip;
-    if(tip?.face>=0&&tip.d?.[2]>0)this.speechArt(g.db.faces[tip.face]??0);
+    if(tip?.face>=0&&tip.d?.[2]>0)this.speechArt(nearbyPortrait(g,tip));
   },
   // A failed walk or locked door only describes the current view. Leave
   // unrelated messages (especially failed writes) intact on a map change.
@@ -379,7 +380,7 @@ export const travel={
         const hit=this.atPointer(x,y);c.style.cursor=hit.kind?'pointer':'default';
         if(hit.id!==this.view.hover?.id||hit.kind!==this.view.hover?.kind){
           this.view.hover=hit.kind?hit:null;this.view.dirty=true;
-          if(hit.face>=0&&hit.d?.[2]>0)this.speechArt(this.g.db.faces[hit.face]??0);
+          if(hit.face>=0&&hit.d?.[2]>0)this.speechArt(nearbyPortrait(this.g,hit));
         }
       }
     };

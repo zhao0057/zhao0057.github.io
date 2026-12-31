@@ -4,9 +4,11 @@ import {Game,DIR,clamp,manhattan,heroFace} from './game.mjs';
 import {Land,hash,caveSet,material,rock,road,diamond} from './land.mjs';
 import {mooredFerry} from './ferry.mjs';
 import {standingPoint} from './stage.mjs';
+import {dialogueGaze} from './gaze.mjs';
 import {encounter} from './encounters.mjs';
 import {procession,behindCut} from './processions.mjs';
 import {roleInScene} from './castnames.mjs';
+import {duelScene} from './duels.mjs';
 import {roomRole,roomTarget,ensembleRole,silentBody} from './residents.mjs';
 import {worldEstates,paintEstateLantern} from './estates.mjs';
 export {portraitFrame,portrait};
@@ -331,7 +333,7 @@ export class View{
     const role=procession(this.g,id,code,d,face)??roomRole(this.g,id,code,d,face)??roleInScene(this.g,id,code,d,face);
     const group=ensembleRole(this.g,id,code,role,d);
     const dynamic=encounter(this.g,id,code,d,face);
-    return {id,d,x:d[9],y:d[10],code,face,active,name,verb,kind:'event',paintedOnly,...role,...group,...dynamic};
+    return {id,d,x:d[9],y:d[10],code,face,active,name,verb,kind:'event',paintedOnly,...role,...group,...dynamic,...duelScene(this.g,id,code,d)};
   }
   async loadGate(){
     const set=new Set();
@@ -569,7 +571,7 @@ export class View{
               if(side){
                 // The visible table top is drawn by its front quadrant. Seat
                 // the two diners on the far benches, looking toward each other.
-                arr.push({x:ax+.22+side*.34,y:ay+.22-side*.34,rise:z,face:ev.face,actor:ev.actor,sort:ax+ay+.44,serial:serial++,ev:target,seat:side,ax,ay});
+                arr.push({x:ax+.22+side*.34,y:ay+.22-side*.34,rise:z,face:ev.face,actor:ev.actor,sort:ax+ay+.44,serial:serial++,slot:ev.id,ev:target,seat:side,ax,ay});
               }else if(ev.active){
                 arr.push({x,y,rise:z,sort:row-.05,serial:serial++,ev,tableSlice:true});
               }
@@ -584,7 +586,7 @@ export class View{
               const floor=prop===1378?[-56,46,1.11]:[1339,1337,1250].includes(prop)?[0,32,1.1]:prop===1768?[0,28,.91]:prop===1327?[37,34,1.15]:prop===1375?[56,46,1.08]:null;
               const desk=prop===1464&&ev.code>=2905&&ev.code<=2917;
               const depth=counter?-1.06:desk?-.03:(floor?.[2]??.015);
-              arr.push({x,y,rise:z,face:ev.face,actor:ev.actor,sort:row+depth,serial:serial++,ev:roomTarget(this,ev),counter,floor,desk,armrest:prop===1327});
+              arr.push({x,y,rise:z,face:ev.face,actor:ev.actor,sort:row+depth,serial:serial++,slot:ev.id,ev:roomTarget(this,ev),counter,floor,desk,armrest:prop===1327});
             }
             else if(this.g.sc===55&&index===5&&ev.code===2883){
               // The brush, paper and seated scribe were drawn across
@@ -719,6 +721,7 @@ export class View{
         nearby.push({px:(a.x-a.y)*64,py:(a.x+a.y)*32-a.rise,sort:a.sort,fade:hot?1:clamp((7-d)/3,0,1)});
       }
     }
+    const turns=!B&&!W&&this.talk&&!hero.walk?dialogueGaze(g,this.exchange,list,clearance):null;
     const labels=[];
     const walkCells=B?.manual&&!B.action?B.nodes.map(t=>[(t.x-t.y)*64,(t.x+t.y)*32,t.x+t.y]):[];
     if(!B&&this.pointer&&!this.talk){
@@ -880,6 +883,8 @@ export class View{
         if(g.sc===7&&ev?.code===3105)dir=[0,1];
         if(ev&&this.anim.has(ev.id))pose='attack';
       }
+      const turn=pose==='idle'?turns?.get(o):null;
+      if(turn)dir=turn.dir;
       if(o.seat){
         // The hunched elder's head and shoulders sit 22 px lower in the
         // supplied standing sheet. Give him the same eyeline as his peer.
@@ -889,7 +894,7 @@ export class View{
         // second, standing customer when the player passes behind the table.
         c.save();c.beginPath();c.rect(X-96,foot-scale-35,192,scale-3);c.clip();
         protect(X,foot,scale);
-        drawActor(c,X,foot,{id,dir:o.seat<0?[1,0]:[0,1],pose,frame,shadow:false},scale);
+        drawActor(c,X,foot,{id,dir:turn?.dir??(o.seat<0?[1,0]:[0,1]),pose,frame,shadow:false},scale);
         c.restore();
         if(ev?.active){
           this.hit(ev,X-36,foot-scale-3,72,scale-27);
@@ -902,7 +907,7 @@ export class View{
         // The player's path and camera remain a straight line on either side.
         const handX=X-32,foot=Y-28;
         protect(handX,foot,scale);
-        drawActor(c,handX,foot,{id,dir:[0,1],pose,frame,shadow:false},scale);
+        drawActor(c,handX,foot,{id,dir:turn?.dir??[0,1],pose,frame,shadow:false},scale);
         if(ev?.active){
           // Aiming at either the clerk or the strip of counter below works.
           this.hit(ev,handX-35,foot-scale-3,70,94);
@@ -913,7 +918,7 @@ export class View{
       }
       const bx=X+(o.hero?clearance:(o.floor?.[0]??(o.desk?24:0))),by=Y+(o.floor?.[1]??(o.desk?-37:3));
       protect(bx,by,scale);
-      drawActor(c,bx,by,{id,dir,pose,frame,battle:!!unit,weapon:unit?.weapon,progress:unit?.progress,shadow:!o.desk},scale);
+      drawActor(c,bx,by,{id,dir,pose,frame,borrowed:turn?.borrowed,battle:!!unit,weapon:unit?.weapon,progress:unit?.progress,shadow:!o.desk},scale);
       if(ev?.active){
         this.hit(ev,bx-42,by-scale-7,84,scale+18);
         if(this.hover?.kind==='event'&&this.hover.id===ev.id&&!this.talk)labels.push([ev,bx,by-scale-13]);
