@@ -28,7 +28,11 @@ export async function run(g,code,id,used,emit,{random=Math.random,trace}={}){
       case -1:case 7:break loop;
       case 0:if(!faded)await send('paint');break;
       case 1:lines.push(start);await line(a,b,c);break;
-      case 2:case 32:await give(a,b,op===2);break;
+      case 2:case 32:
+        // The inn and the village debt lack the return after their refusal
+        // line. Stop before the debit, rest, shovel and event-state writes.
+        if(op===32&&a===174&&(code===697||code===1002)&&g.count(a)<-b)break loop;
+        await give(a,b,op===2);break;
       case 3:g.setEvent(here(a),b===-2?id:b,args.slice(2));break;
       case 4:branch(used===a);break;
       case 5:case 9:case 11:{

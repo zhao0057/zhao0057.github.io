@@ -2,6 +2,10 @@
 // also contain a fraction of a prop. Only stage the known composites. Never
 // modify the actual event array, collision flags, scripts, or save records.
 import {speakerName} from './castnames.mjs';
+// In 3842 the waiter explicitly directs guests to the innkeeper for a room.
+// Event 1002 borrows a character's portrait. Keep it for these lines only.
+const inns=new Set([1,3,40,60,61]);
+const lodgingLines=[3843,3844,3845];
 const pieces=new Map([
   // scene: original event index, cropped sprite, centre index, centre sprite
   [26,[[1,2859,0,2860],[1,2954,0,2955]]],
@@ -102,8 +106,9 @@ export function roomRole(g,id,code,d,face){
   if((s===24||s===102)&&id===1&&code===0&&d[2]===31)return {face:223,name:'行商',verb:'买卖'};
   if(s===2&&id===6&&d[2]===46)return {name:'水盆',verb:'查看'};
   if(code>=2553&&code<=2555){
-    if(d[2]===31)return {name:'掌柜',face:223,verb:'交易'};
-    if(d[2]===1002||d[2]===30)return {name:'店小二',face:220,verb:'投宿'};
+    if(d[2]===31)return {name:'行商',face:223,verb:'交易'};
+    if(d[2]===1002&&inns.has(s))return {name:'掌柜',face:223,actor:g.db.faces[111],verb:'投宿'};
+    if(d[2]===30)return {name:'掌柜',face:223,verb:'投宿'};
   }
   if(code===3042||code===3043){
     if(s===69&&courtyard.has(id))return {name:'丽春院姑娘',actor:courtyard.get(id),face:224};
@@ -133,11 +138,12 @@ export function roomRole(g,id,code,d,face){
   return {name:code>=3142&&code<=3145?'丐帮弟子':'酒客',actor:piece[1]||undefined,seat,verb:'听听'};
 }
 export function talkName(g,scene,face,line){
-  return roomSpeaker(scene,face,line)??speakerName(g,scene,face,line)??g.who(face,scene);
+  return roomSpeaker(g,scene,face,line)??speakerName(g,scene,face,line)??g.who(face,scene);
 }
-function roomSpeaker(scene,face,line){
+function roomSpeaker(g,scene,face,line){
   if(scene===69&&face===224)return '丽春院姑娘';
-  if(face===111&&[1,3,40,60,61].includes(scene)&&/客官|银子|休息|光临|小店|走好/.test(line))return '店小二';
+  if(face===111&&inns.has(scene)&&lodgingLines.some(id=>line===g.db.talk[id]))return '掌柜';
+  if(face===223&&(line===g.db.talk[2975]||line===g.db.talk[2976]))return '行商';
   return null;
 }
 export function seatTarget(view,ev){
