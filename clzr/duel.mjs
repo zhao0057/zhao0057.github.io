@@ -6,9 +6,14 @@ export const inside=(x,y)=>x>=0&&x<64&&y>=0&&y<64;
 export const allySlots=w=>w.slice(15,21).some(i=>i>=0);
 const int=Math.trunc;
 export function cells(p,d){
-  const arr=[];for(let dx=-d;dx<=d;dx++){const h=d-Math.abs(dx);
-    for(let dy=-h;dy<=h;dy++)if(inside(p.x+dx,p.y+dy))arr.push({x:p.x+dx,y:p.y+dy,d:Math.abs(dx)+Math.abs(dy)});
-  }return arr;
+  const out=[];
+  const left=Math.max(0,p.x-d),right=Math.min(63,p.x+d);
+  for(let x=left;x<=right;x++){
+    const dx=Math.abs(x-p.x),h=d-dx;
+    const top=Math.max(0,p.y-h),bottom=Math.min(63,p.y+h);
+    for(let y=top;y<=bottom;y++)out.push({x,y,d:dx+Math.abs(y-p.y)});
+  }
+  return out;
 }
 export function area(p,t,m){
   if(m.shape===0)return [t];
@@ -191,15 +196,58 @@ export class Duel{
     r[17]=Math.min(r[18],r[17]+int(r[18]/20));
     r[41]=Math.min(r[42],r[41]+int(r[42]/20));
   }
+  pursue(u,direct,foes,nearest){
+    if(u.ally||!u.steps||!foes.length)return direct;
+    const start=cell(u),targets=foes.map(v=>v.uid+':'+cell(v)).join(',');
+    const saved=u.detour,savedIndex=saved?.route.indexOf(start)??-1;
+    const next=saved?.route[savedIndex+1];
+    if(saved?.targets===targets&&savedIndex>=0&&next!=null&&!this.blocked(next%64,next>>6)){
+      return {x:next%64,y:next>>6,d:1};
+    }
+    delete u.detour;
+    if(direct.d){delete u.stall;return direct}
+    const last=u.stall;
+    let count=1;
+    if(last?.start===start&&last.targets===targets){
+      if(last.round===this.round)count=last.count;
+      if(last.round===this.round-1)count=last.count+1;
+    }
+    u.stall={start,targets,round:this.round,count};
+    if(count<3)return direct;
+    // A wall can make every closer square inaccessible from the current turn.
+    // After several identical rounds, look for a way around it. Keep the route
+    // until it clears the wall, so the next turn cannot simply turn back.
+    const prev=new Int16Array(4096).fill(-1),queue=new Uint16Array(4096);
+    prev[start]=start;queue[0]=start;
+    const distance=nearest(u);
+    let end=1;
+    for(let at=0;at<end;at++){
+      const k=queue[at];
+      for(const [dx,dy]of DIR){
+        const x=k%64+dx,y=(k>>6)+dy,to=x+64*y;
+        if(this.blocked(x,y)||prev[to]>=0)continue;
+        prev[to]=k;
+        if(nearest({x,y})<distance){
+          const route=[to];
+          while(route.at(-1)!==start)route.push(prev[route.at(-1)]);
+          route.reverse();
+          u.detour={targets,route};
+          return {x:route[1]%64,y:route[1]>>6,d:1};
+        }
+        queue[end++]=to;
+      }
+    }
+    return direct;
+  }
   plan(u=this.actor){
     const foes=this.alive(!u.ally);
     const moves=[{x:u.x,y:u.y,d:0},...this.moves(u)];
     const nearest=p=>foes.reduce((n,v)=>Math.min(n,manhattan(p,v)),Infinity);
     moves.sort((a,b)=>nearest(a)-nearest(b)||a.d-b.d);
-    const fallback={pos:moves[0],m:null};
-    if(u.r[21]<10)return fallback;
+    const fallback=()=>({pos:this.pursue(u,moves[0],foes,nearest),m:null});
+    if(u.r[21]<10)return fallback();
     const arts=this.arts(u);
-    let best=-Infinity,action=fallback;
+    let best=-Infinity,action=null;
     const dist=nearest(moves[0]);
     for(const m of arts){
       if(m.range+2*m.size<dist)continue;
@@ -232,6 +280,9 @@ export class Duel{
         }
       }
     }
+    if(!action)return fallback();
+    delete u.detour;
+    delete u.stall;
     return action;
   }
   simulate(){

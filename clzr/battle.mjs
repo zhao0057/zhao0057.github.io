@@ -1,12 +1,14 @@
 import {Duel,allySlots,cell,cells,area,inside} from './duel.mjs';
 import {clamp,DIR,dirOf,manhattan} from './game.mjs';
 import {requirements} from './progression.mjs';
-import {esc,icon,wait,tween,ease,now} from './view.mjs';
+import {esc,icon,portrait,wait,tween,ease} from './view.mjs';
 import {button as b,wrap,head,pic,bar,writeSetting} from './ui.mjs';
 import {diamond} from './land.mjs';
+import {artsBar,bindArts,mountRadar,stepTrack,barSize} from './tactics.mjs';
+import {battleActor} from './battle-cast.mjs';
 const X=p=>(p.x-p.y)*64,Y=p=>(p.x+p.y)*32;
 const headings=['↗ 右上','↘ 右下','↖ 左上','↙ 左下'];
-import {artsBar,bindArts,mountRadar,stepTrack,barSize} from './tactics.mjs';
+const sameCell=(a,b)=>!!a&&!!b&&a.x===b.x&&a.y===b.y;
 const hues=['#ffd87d','#fba567','#9addff','#ffb676','#98f0cf'];
 const timing={move:122,attack:500,fade:330};
 const hpLine=r=>'<span class="vitaltext">生命 '+r[17]+' / '+r[18]+'</span>'+bar(r[17],r[18]);
@@ -36,25 +38,86 @@ async function choose(app,w,id){
 class Arena extends Duel{
   constructor(app,id,picked){
     super(app.g,id,picked);this.app=app;this.v=app.view;this.opt=app.opt;this.auto=false;
-    this.manual=false;this.action=null;this.cursor=null;this.fx=null;this.past=[];this.moved=false;
-    this.pending=null;this.nodes=[];this.hover=null;this.wide=false;this.busyAction=false;
-    this.activeSet=new Set();this.lastPick=null;this.help=false;
+    for(const unit of this.units)unit.actor=battleActor(this.g,id,unit);
+    this.manual=false;this.action=null;this.cursor=null;this.locked=null;this.fx=null;this.moved=false;
+    this.pending=null;this.nodes=[];this.hover=null;this.wide=false;
+    this.activeSet=new Set();this.lastPick=null;
     this.cx=.5;this.cy=.45;
-    this.onMove=e=>this.point(e.clientX,e.clientY);
+    this.onDown=e=>{
+      if(!e.isPrimary){if(this.gesture)this.gesture.drag=true;return}
+      if(e.button===0&&this.manual&&this.pending&&!this.app.panel)
+        this.gesture={x:e.clientX,y:e.clientY,drag:false};
+    };
+    this.onMove=e=>{
+      if(!e.isPrimary)return;
+      const from=this.gesture;
+      if(from&&Math.hypot(e.clientX-from.x,e.clientY-from.y)>12)from.drag=true;
+      if(e.pointerType!=='touch'&&!from?.drag)this.point(e.clientX,e.clientY);
+    };
+    this.onCancel=()=>{this.gesture=null};
+    this.onLeave=e=>{
+      this.gesture=null;
+      this.v.canvas.style.cursor='default';
+      if(e.pointerType==='touch'||!this.manual||this.app.panel)return;
+      this.look(null);
+      this.preview(this.action?this.cursor:null);
+    };
   }
-  frame(){
+  frame(assist=false){
+    this.gesture=null;
     this.peek=false;
-    const v=this.v,pts=this.units.filter(u=>u.hp>0);
-    if(!pts.length)return;
-    const x=pts.map(X),y=pts.map(Y),margin=this.wide?245:128;
-    const reach=Math.min(8,this.actor?.steps||0);
-    const l=Math.min(...x,X(this.actor)-reach*64)-margin,r=Math.max(...x,X(this.actor)+reach*64)+margin,
-      t=Math.min(...y,Y(this.actor)-reach*32+90)-margin-60,h=Math.max(...y,Y(this.actor)+reach*32)+margin-25;
-    let z=Math.min((v.w-40)/(r-l),Math.max(170,v.h*.59)/(h-t),clamp(v.h/680,.64,1.8));
-    const centerX=(l+r)/2,centerY=(t+h)/2;
-    z=clamp(z,.235,1.4);
-    this.scale=z;this.cy=.44;
+    this.assist=!!assist&&!this.wide;
+    const v=this.v,u=this.actor,pts=this.units.filter(t=>t.hp>0);
+    if(!u||!pts.length)return;
+    const short=v.h<=530,narrow=v.w<=650;
+    const top=this.fieldTop=short?(v.w<460?62:54):76;
+    const reserved=narrow?(short?(v.w>=460?132:181):201):short?128:162;
+    const bottom=Math.max(top+40,v.h-reserved-8);
+    const room=Math.min((bottom-top)/.34-212,(v.w-26)/.68-75);
+    const reach=clamp(u.steps,3,clamp(Math.floor(room/64),3,8));
+    const fit=(group,radius=reach)=>{
+      const x=group.map(X),y=group.map(Y);
+      const l=Math.min(...x,X(u)-radius*64)-75,r=Math.max(...x,X(u)+radius*64)+75;
+      const t=Math.min(...y,Y(u)-radius*32)-164,b=Math.max(...y,Y(u)+radius*32)+48;
+      return {l,r,t,b,z:Math.min((v.w-26)/(r-l),(bottom-top)/(b-t))};
+    };
+    // A late-game character commonly has exactly sixteen steps. Panorama
+    // must include actual legal cells at every speed, even on the near side
+    // of the field where the command panel would intercept a click.
+    let rect;
+    if(this.wide||this.assist){
+      const distant=this.moves(u);
+      if(this.manual&&this.action)distant.push(...this.valid);
+      // Preserve the whole cursor range in a single adjustment even if
+      // the player is stepping over a blocked cell on the way to a target.
+      if(assist&&this.cursor)distant.push(this.cursor);
+      rect=fit([...pts,...distant],assist?Math.max(reach+(this.wide?3:0),this.action?.range??u.steps):reach+3);
+    }else{
+      rect=fit(pts);
+      if(rect.z<(narrow?.32:.39)){
+        // Prefer a view with every combatant visible; do not let the extra
+        // empty squares behind the actor push the opposing party off-screen.
+        rect=fit(pts,Math.min(reach,4));
+      }
+    }
+    const centerX=(rect.l+rect.r)/2,centerY=(rect.t+rect.b)/2;
+    this.scale=Math.min(clamp(v.h/660,.46,1.26),rect.z);
+    this.cy=(top+bottom)/2/v.h;
+    this.fieldBottom=bottom;
     v.camera={x:centerY/64+centerX/128,y:centerY/64-centerX/128,z:0};v.dirty=true;
+    v.frame();v.hits=[];
+  }
+  revealCursor(){
+    // Pointer hover should never move the camera under the mouse. Tab,
+    // arrows and the target picker can reach tiles outside the current view.
+    const t=this.cursor;if(!t||!this.manual)return;
+    const v=this.v,z=v.scale,p=v.project(t.x,t.y);
+    const radar=this.app.play.querySelector('.radar')?.getBoundingClientRect();
+    const clipped=p.x<60*z||p.x>v.w-60*z||p.y<this.fieldTop+32*z||p.y>this.fieldBottom-32*z;
+    const covered=radar&&p.x+20*z>radar.left&&p.x-20*z<radar.right&&p.y+12*z>radar.top&&p.y-12*z<radar.bottom;
+    if(clipped||covered){
+      this.frame(true);this.status();
+    }
   }
   get rate(){return this.opt.combat||1}
   abilities(){
@@ -62,28 +125,27 @@ class Arena extends Duel{
   }
   status(){
     const u=this.actor,r=u.r;
-    const help=this.action?this.action.kind==='skill'?
-      (this.action.shape===1?'点击方向或场上敌人':this.action.shape===2?'点击出招使出十字攻势':'选择攻击目标'):'点击目标':
-      (u.steps?'点击亮格移动，或直接出招':'选择招式或休息');
-    const details=this.manual?(this.action?this.action.name+' · '+help:help):(this.auto?'自动应战':'对方行动');
-    const next=this.queue.filter(t=>t.hp>0).slice(0,5).map(t=>'<span class="turnpic '+(t.ally?'':'red')+'" title="'+esc(t.name)+'">'+pic(this.g.face(t.i))+'</span>').join('');
-    const speed=b('speed',this.rate+'×',this.rate===2?'on':'',false,'战斗速度');
-    const btns=b('scale',this.peek?'归位':this.wide?'拉近':'全景')+speed+b('auto',this.auto?'接管':'自动',this.auto?'on':'')+b('more','战况','',!this.manual);
-    const top='<div class="wartop"><div class="round"><b>回合 '+this.round+'</b><span>我方 '+this.alive(true).length+'　敌方 '+this.alive(false).length+'</span></div><div class="turnpics">'+next+'</div></div><div class="warcmd row">'+btns+'</div>';
-    const portrait=pic(this.g.face(u.i))+'<div class="grow"><div class="row spread"><strong>'+esc(u.name)+'</strong><span class="muted">体 '+r[21]+(r[20]?'　毒 '+r[20]:'')+'</span></div>'+hpLine(r)+
-      '<span class="vitaltext">内力 '+r[41]+' / '+r[42]+'</span>'+bar(r[41],r[42],'mp')+'</div>';
+    const details=this.auto?'自动应战':u.ally?'行动中':'对方行动';
+    const next=this.queue.filter(t=>t.hp>0).slice(0,5).map(t=>'<span class="turnpic '+(t.ally?'':'red')+'" title="'+esc(t.name)+'">'+pic(t.actor)+'</span>').join('');
+    const speed=b('speed',this.rate+'×',this.rate===2?'on':'',false,'战斗速度 · V');
+    const btns=b('scale',this.peek||this.assist?'归位':this.wide?'拉近':'全景','',false,'战场视野 · F2')+speed+
+      b('auto',this.auto?'接管':'自动',this.auto?'on':'',false,'切换手动与自动 · T')+b('more','战况','',!this.manual);
+    const top='<div class="wartop"><div class="round"><b>回合 '+this.round+'</b><span><i class="team ally"></i>我方 '+this.alive(true).length+
+      '<i class="team foe"></i>敌方 '+this.alive(false).length+'</span></div><div class="turnpics" aria-label="接下来的行动顺序">'+next+'</div></div><div class="warcmd row">'+btns+'</div>';
+    const portrait=pic(u.actor)+'<div class="grow"><div class="row spread warname"><strong>'+esc(u.name)+'</strong><span class="muted">体 '+r[21]+(r[20]?'　毒 '+r[20]:'')+'</span></div>'+
+      '<div class="warvitals"><div>'+hpLine(r)+'</div><div><span class="vitaltext">内力 '+r[41]+' / '+r[42]+'</span>'+bar(r[41],r[42],'mp')+'</div></div></div>';
     let options='',pager='';
     if(this.manual){
       if(this.action){
         const m=this.action;
         let directions='';
-        if(m.shape===1)directions=[2,0,3,1].map(i=>{
-          const [dx,dy]=DIR[i],t={x:u.x+dx,y:u.y+dy},n=this.targets(m,t).length;
-          return b('dir/'+i,headings[i]+(n?' · '+n+'人':''),n?'on':'',!n);
-        }).join('');
-        else if(m.shape===2)directions=b('cast','出招 · '+this.targets(m,u).length+' 人','strong',!this.targets(m,u).length);
-        else directions=b('aim','锁定目标','',!this.valid.length);
-        options='<div class="row wrap acts">'+directions+b('cancel','‹ 返回')+'</div>';
+        if(m.shape===1)directions='<div class="wardirs">'+[2,0,3,1].map(i=>{
+          const [dx,dy]=DIR[i],t={x:u.x+dx,y:u.y+dy};
+          return b('dir/'+i,headings[i],'',!inside(t.x,t.y)||!this.targets(m,t).length);
+        }).join('')+'</div>';
+        else if(m.shape!==2)directions=b('aim','目标列表','',!this.valid.length);
+        options='<div class="row acts warattack">'+directions+b('cancel','‹ 返回','',false,'取消招式 · Esc')+
+          b('confirm','确认','strong',true,'确认动作 · Enter')+'</div>';
       }else{
         const row=artsBar(this);pager=row.step;
         options=row.buttons+'<div class="row acts">'+
@@ -91,15 +153,16 @@ class Arena extends Duel{
           b('skillset','医毒')+b('bag','物品')+b('rest','休息 <kbd>空格</kbd>')+'</div>';
       }
     }
-    const bottom='<section class="warbase '+(this.manual?'':'watching')+'"><div class="warperson row">'+portrait+'</div>'+
-      '<div class="orders"><div class="row spread prompts"><div>'+esc(details)+'</div>'+pager+'<strong>'+(this.manual&&!this.action?'余 '+u.steps+' 步':'')+'</strong></div>'+options+'</div></section>';
+    const bottom='<section class="warbase '+(this.manual?'':'watching')+(this.action?' aiming':'')+'"><div class="warperson row">'+portrait+'</div>'+
+      '<div class="orders"><div class="row prompts"><div class="warhint">'+(this.manual?'':esc(details))+'</div>'+pager+
+      (this.manual&&!this.action?'<strong class="steps">余 '+u.steps+' 步</strong>':'')+'</div>'+options+'</div></section>';
     this.app.play.innerHTML=top+bottom+'<div class="inspect" hidden></div>';
     this.app.play.onclick=e=>{
       const el=e.target.closest('[data-act]');if(!el||el.disabled)return;
       this.command(el.dataset.act);
     };
     bindArts(this);mountRadar(this);
-    this.v.dirty=true;
+    this.refreshPreview();
   }
   quick(m,u=this.actor){
     if(m.shape===2)return this.targets(m,u).length?[u]:[];
@@ -112,63 +175,146 @@ class Arena extends Duel{
     this.valid=this.manual?(m?this.quick(m):this.moves()):[];
     this.activeSet=new Set(this.valid.map(cell));
     this.nodes=!this.manual?[]:!m?this.valid:m.shape===2?area(u,u,m):m.shape===1?area(u,u,{...m,shape:2}):cells(u,m.range);
-    this.status();
   }
   setAction(m=null){
-    this.action=m;this.cursor=null;this.hover=null;this.layout();
-    if(m){
-      if(!this.valid.length){this.app.notice('范围内没有合适的目标',1200);return}
-      this.cursor=this.valid[0];
-    }
+    this.gesture=null;
+    this.action=m;this.locked=null;this.hover=null;this.path=null;this.layout();
+    this.cursor=m?(this.valid[0]||(m.shape===2?this.actor:null)):null;
+    if(this.wide&&this.valid.some(t=>{
+      const p=this.v.project(t.x,t.y);
+      return p.x<64*this.scale||p.x>this.v.w-64*this.scale||
+          p.y<this.fieldTop+32*this.scale||p.y>this.fieldBottom-32*this.scale;
+    }))this.frame();
+    this.status();
+    if(m&&this.cursor)this.revealCursor();
   }
-  point(x,y){
-    if(this.app.panel||!this.manual)return;
-    const p=this.v.unproject(x,y),u=this.unit(p.x,p.y),m=this.action;
-    let hit=this.v.pick(x,y)?.unit;
-    if(!m&&this.activeSet.has(cell(p))&&inside(p.x,p.y))hit=null;
-    else if(u&&(m?.kind==='heal'||m?.kind==='cure'?u.ally:!u.ally))hit=u;
-    if(m&&hit&&!this.aimable(m,hit))hit=null;
-    this.cursor=hit||p;this.hover=hit||u||null;
-    const box=this.app.play.querySelector('.inspect'),o=this.hover;
-    if(box){
-      box.hidden=!o;
-      if(o){
-        box.textContent=o.name+'　'+o.hp+'/'+o.r[18]+'　内 '+o.r[41]+(o.r[20]?'　毒 '+o.r[20]:'');
-        box.style.left=clamp(x+13,10,Math.max(10,this.v.w-box.offsetWidth-12))+'px';
-        box.style.top=clamp(y-44,10,this.v.h-50)+'px';
+  aimPoint(p){
+    const m=this.action,u=this.actor;
+    if(!p||!inside(p.x,p.y)||!this.aimable(m,p))return null;
+    if(m.shape===2)return sameCell(p,u)||this.nodes.some(t=>sameCell(t,p))?u:null;
+    if(m.shape!==1)return p;
+    const [dx,dy]=DIR[dirOf(p.x-u.x,p.y-u.y)],q={x:u.x+dx,y:u.y+dy};
+    return inside(q.x,q.y)?q:null;
+  }
+  selectable(p){
+    return !!p&&inside(p.x,p.y)&&this.activeSet.has(cell(p));
+  }
+  pickPoint(x,y){
+    const v=this.v,p=v.unproject(x,y),foot=v.project(p.x,p.y),u=this.unit(p.x,p.y);
+    const nearCenter=Math.abs(x-foot.x)/(64*v.scale)+Math.abs(y-foot.y)/(32*v.scale)<.52;
+    const sprite=v.pick(x,y)?.unit;
+    const hit=nearCenter&&u?u:sprite||u;
+    if(!this.action){
+      const walk=this.selectable(p)&&(nearCenter||!hit);
+      return {p:walk?p:hit,unit:walk?null:hit};
+    }
+    const m=this.action;
+    const aim=m.shape===1&&!this.nodes.some(t=>sameCell(t,p))?null:this.aimPoint(p);
+    const tileFirst=nearCenter&&this.selectable(aim);
+    if(tileFirst)return {p:aim,unit:u};
+    const onBody=this.aimPoint(hit);
+    if(hit&&onBody&&this.targets(m,onBody).includes(hit))return {p:onBody,unit:hit};
+    if(hit&&m.shape===3){
+      const spread=this.valid.find(t=>this.targets(m,t).includes(hit));
+      if(spread)return {p:spread,unit:hit};
+    }
+    return {p:aim,unit:hit};
+  }
+  preview(p){
+    if(!sameCell(this.cursor,p)){
+      this.path=!this.action&&this.selectable(p)?stepTrack(this,this.actor,p):null;
+    }
+    this.cursor=p;
+    this.refreshPreview();
+  }
+  refreshPreview(){
+    const m=this.action,p=this.cursor;
+    const hint=this.app.play.querySelector('.warhint');
+    if(hint&&this.manual){
+      if(m){
+        const hits=this.selectable(p)?this.targets(m,p):[];
+        const message=hits.length===1?hits[0].name+'　生命 '+hits[0].hp+'/'+hits[0].r[18]:
+          hits.length?'命中 '+hits.length+' 人':this.valid.length?'选择亮格或人物':'范围内无可命中目标';
+        const html='<strong>'+esc(m.name)+'</strong><span>'+esc(message)+'</span>';
+        if(hint.innerHTML!==html)hint.innerHTML=html;
+        const confirm=this.app.play.querySelector('[data-act=confirm]');
+        if(confirm){confirm.disabled=!hits.length;confirm.textContent=m.kind==='skill'?'确认出招':'确认使用'}
+        for(const [i,[dx,dy]] of DIR.entries()){
+          const button=this.app.play.querySelector('[data-act="dir/'+i+'"]');
+          if(button)button.classList.toggle('on',sameCell(p,{x:this.actor.x+dx,y:this.actor.y+dy}));
+        }
+      }else{
+        const msg=this.selectable(p)?'移动 '+manhattan(this.actor,p)+' 步':
+          this.valid.length?'点亮格移动，或选招式预览':'选择招式或休息';
+        if(hint.textContent!==msg)hint.textContent=msg;
       }
     }
-    this.v.canvas.style.cursor=hit||this.activeSet.has(cell(p))?'pointer':'default';
     this.v.dirty=true;
   }
+  look(unit,x,y){
+    this.hover=unit;
+    const box=this.app.play.querySelector('.inspect');
+    if(!box)return;
+    box.hidden=!unit;
+    if(!unit)return;
+    box.dataset.side=unit.ally?'ally':'foe';
+    const text=unit.name+'　生命 '+unit.hp+'/'+unit.r[18]+'　内 '+unit.r[41]+(unit.r[20]?'　毒 '+unit.r[20]:'');
+    if(text!==box.textContent)box.textContent=text;
+    box.style.left=clamp(x+12,8,this.v.w-box.offsetWidth-8)+'px';
+    const top=y-box.offsetHeight-14;
+    box.style.top=clamp(top<60?y+14:top,8,this.v.h-box.offsetHeight-8)+'px';
+  }
+  point(x,y){
+    if(this.app.panel||!this.manual||!this.pending)return;
+    const pick=this.pickPoint(x,y);
+    this.look(pick.unit,x,y);
+    this.preview(this.locked||pick.p||(this.action?.shape===2?this.actor:null));
+    this.v.canvas.style.cursor=this.selectable(pick.p)||pick.unit?'pointer':'default';
+  }
   click(x,y){
-    if(!this.manual||this.app.panel||!this.pending)return;
-    this.point(x,y);this.confirm();
+    const from=this.gesture;this.gesture=null;
+    if(!this.manual||this.app.panel||!this.pending||!from||from.drag||Math.hypot(x-from.x,y-from.y)>12)return;
+    const pick=this.pickPoint(x,y);
+    this.look(pick.unit,x,y);
+    if(this.action)return this.lock(pick.p,true);
+    this.preview(pick.p);
+    this.confirm();
+  }
+  lock(p,confirmAgain=false){
+    if(!this.selectable(p)){
+      if(!this.locked)this.preview(p||this.cursor);
+      return;
+    }
+    if(confirmAgain&&sameCell(this.locked,p))return this.confirm();
+    this.locked=p;this.preview(p);
+    if(!confirmAgain)this.revealCursor();
   }
   confirm(){
-    const p=this.cursor,u=this.actor,m=this.action;if(!p||!this.manual)return;
+    const p=this.cursor,u=this.actor,m=this.action;if(!p||!this.manual||!this.pending)return;
     if(!m){
-      if(inside(p.x,p.y)&&this.activeSet.has(cell(p)))return this.send({type:'move',p});
+      if(this.selectable(p))return this.send({type:'move',p});
       if(p.ally===false&&u.r[21]>=10){
-        const art=this.abilities().find(a=>this.aimable(a,p)&&this.targets(a,p).includes(p));
-        if(art){this.setAction(art);this.cursor=p;return}
+        for(const art of this.abilities()){
+          const aim=this.quick(art).find(t=>this.targets(art,t).includes(p));
+          if(aim){this.setAction(art);this.lock(aim);return}
+        }
         this.app.notice('离得太远，先靠近一些。',1000);
       }return;
     }
-    if(this.aimable(m,p)&&this.targets(m,p).length){
-      this.send({type:'attack',m,t:{x:p.x,y:p.y}});
-    }else this.app.notice('选一个范围内的目标',900);
+    if(this.selectable(p))this.send({type:'attack',m,t:{x:p.x,y:p.y}});
   }
 
   send(cmd){
     if(!this.pending)return;
-    const done=this.pending;this.pending=null;this.manual=false;this.action=null;this.cursor=null;this.hover=null;this.nodes=[];this.activeSet.clear();
+    const done=this.pending;this.pending=null;this.gesture=null;this.v.canvas.style.cursor='default';this.manual=false;this.action=null;this.cursor=null;this.locked=null;this.hover=null;this.path=null;this.nodes=[];this.activeSet.clear();
+    this.status();
     done(cmd);
   }
   async command(k){
     if(this.app.panel)return;
+    this.gesture=null;
     if(k==='speed'){this.opt.combat=this.rate===1?2:1;writeSetting(this.opt);this.status();return}
-    if(k==='scale'){if(!this.peek)this.wide=!this.wide;this.frame();this.status();return}
+    if(k==='scale'){if(!this.peek&&!this.assist)this.wide=!this.wide;this.frame();this.status();return}
     if(k==='auto'){
       this.auto=!this.auto;
       if(this.auto&&this.manual)this.send({type:'auto'});else this.status();
@@ -180,29 +326,28 @@ class Arena extends Duel{
       this.artPage=(this.artPage+(k==='artnext'?1:this.pages))%(1+this.pages);this.status();return;
     }
     if(k==='more'){
-      const rows=this.units.filter(t=>t.hp>0).map(t=>'<div class="row unitrow">'+pic(this.g.face(t.i))+
+      const rows=this.units.filter(t=>t.hp>0).map(t=>'<div class="row unitrow">'+pic(t.actor)+
         '<div class="grow"><strong class="'+(t.ally?'gold':'warn')+'">'+esc(t.name)+'</strong><div class="muted">生命 '+t.hp+' / '+t.r[18]+'　内力 '+t.r[41]+'　体力 '+t.r[21]+'</div></div><span>攻 '+(t.r[43]+this.gear(t,52))+'　防 '+(t.r[45]+this.gear(t,54))+'　轻 '+this.speed(t)+'</span></div>').join('');
       const cmd=await a.select(wrap(head('双方战况')+'<div class="scroll roster">'+rows+'</div><div class="warfoot row spread"><span class="muted">本次胜出阅历 '+this.w[7]+'</span>'+b('quit','退回战前')+'</div>','recap'));
       if(cmd==='quit'&&await a.ask('退回本次事件之前？','退回','继续战斗','本次事件中的战果与消耗将一并撤销。'))this.send({type:'quit'});
     }else if(k==='rest'||k==='undo'||k==='wait')this.send({type:k});
     else if(k==='cancel')this.setAction();
-    else if(k==='aim'||k==='cast'){
-      if(k==='cast')this.cursor=u;
-      if(k==='aim'){
-        let targets=this.valid;
-        if(this.action.shape===3){
-          const seen=new Set();
-          targets=targets.filter(p=>{const ids=this.targets(this.action,p).map(z=>z.uid).join(',');if(seen.has(ids))return false;seen.add(ids);return true});
-        }
-        const chosen=await a.select(wrap(head('选择目标')+'<div class="scroll choose-list">'+targets.map((p,j)=>{
-          const victims=this.targets(this.action,p);return b('t/'+j,pic(this.g.face(victims[0].i))+'<span class="grow">'+esc(victims.map(z=>z.name).join('、'))+'</span><span class="gold">'+victims[0].hp+' / '+victims[0].r[18]+'</span>','person-pick')
-        }).join('')+'</div>','recap'));
-        if(chosen==='back')return;
-        this.cursor=targets[+chosen.slice(2)];
+    else if(k==='confirm')this.confirm();
+    else if(k==='aim'&&this.action){
+      let targets=this.valid;
+      if(this.action.shape===3){
+        const seen=new Set();targets=targets.filter(p=>{
+          const ids=this.targets(this.action,p).map(z=>z.uid).join(',');
+          if(seen.has(ids))return false;
+          seen.add(ids);return true;
+        });
       }
-      this.confirm();
-    }else if(k.startsWith('dir/')){
-      const [dx,dy]=DIR[+k.slice(4)];this.cursor={x:u.x+dx,y:u.y+dy};this.confirm();
+      const chosen=await a.select(wrap(head('选择目标')+'<div class="scroll choose-list">'+targets.map((p,j)=>{
+        const victims=this.targets(this.action,p);return b('t/'+j,pic(victims[0].actor)+'<span class="grow">'+esc(victims.map(z=>z.name).join('、'))+'</span><span class="gold">'+victims[0].hp+' / '+victims[0].r[18]+'</span>','person-pick')
+      }).join('')+'</div>','recap'));
+      if(chosen!=='back')this.lock(targets[+chosen.slice(2)]);
+    }else if(k.startsWith('dir/')&&this.action?.shape===1){
+      const [dx,dy]=DIR[+k.slice(4)];this.lock({x:u.x+dx,y:u.y+dy});
     }else if(k.startsWith('skill/')){
       if(u.r[21]<10)return a.notice('体力不足，先休息一回合。');
       const n=+k.slice(6),m=this.abilities()[n];if(m){this.artPage=Math.floor(n/barSize(this.v.w));this.setAction(m)}
@@ -228,11 +373,12 @@ class Arena extends Duel{
     if(lower==='v')return this.command('speed');
     if(lower==='t')return this.command('auto');
     if(!this.manual||this.app.panel)return;
+    this.gesture=null;
     if(k==='Escape'||k==='Backspace'){
       if(this.action)this.setAction();
       else if(this.moved)this.command('undo');else this.command('more');return;
     }
-    if(k===' '){if(!this.action)this.command('rest');else this.confirm();return}
+    if(k===' '){if(!this.action)this.command('rest');return}
     if(lower==='e'||k==='Enter'){
       if(!this.cursor&&!this.action)this.command('skill/0');else this.confirm();return;
     }
@@ -243,7 +389,8 @@ class Arena extends Duel{
     if(k==='Tab'){
       if(this.valid.length){
         const j=this.valid.findIndex(t=>this.cursor&&cell(t)===cell(this.cursor));
-        this.cursor=this.valid[(j+1)%this.valid.length];this.v.dirty=true;
+        const p=this.valid[(j+1)%this.valid.length];
+        if(this.action)this.lock(p);else{this.preview(p);this.revealCursor()}
       }return;
     }
     if(/^\d$/.test(k)&&!this.action)return this.command('skill/'+((+k+9)%10));
@@ -252,45 +399,64 @@ class Arena extends Duel{
     const u=this.actor,m=this.action,p=this.cursor||u,[dx,dy]=DIR[heading];
     const dest=m?.shape===1?{x:u.x+dx,y:u.y+dy}:{x:p.x+dx,y:p.y+dy};
     if(!inside(dest.x,dest.y))return;
-    if(!m&&manhattan(dest,u)<=u.steps||m&&this.aimable(m,dest)){
-      this.cursor=dest;this.v.dirty=true;
+    if(!m&&manhattan(dest,u)<=u.steps)this.preview(dest);
+    if(m&&this.aimable(m,dest)){
+      this.locked=null;this.preview(this.aimPoint(dest));
     }
+    this.revealCursor();
   }
+
   grid(c,v,t){
     if(!this.manual)return;
     const m=this.action,u=this.actor,p=this.cursor;
-    const bright=new Set(m&&p&&this.aimable(m,p)?area(u,p,m).map(cell):[]);
+    const bright=m&&p?area(u,p,m):[];
     const tile=(node,fill,stroke,w)=>{
-      diamond(c,X(node),Y(node),62,30.7);c.fillStyle=fill;c.fill();
+      diamond(c,X(node),Y(node),61,30);c.fillStyle=fill;c.fill();
       c.strokeStyle=stroke;c.lineWidth=w/this.scale;c.stroke();
     };
+    const broad=this.nodes.length>256;
     for(const f of this.nodes){
-      if(m)tile(f,this.activeSet.has(cell(f))?'#9d341958':'#85371626','#ffc277b5',1.2);
-      else tile(f,'#236b6a64','#beefd5ce',1.3);
+      const active=this.selectable(f);
+      if(m)tile(f,active?'#b9603263':'#642c1c32',active?'#ffc289cc':'#d8905564',active?1.3:1);
+      else if(broad)tile(f,'#237e7329','#a8eaca68',.72);
+      else tile(f,'#237e7354','#a8eacaab',1.05);
     }
-    if(m&&p)for(const k of bright)tile({x:k%64,y:k>>6},'#dd46155e','#ffbe71',2);
-    if(p&&inside(p.x,p.y)&&(!m&&manhattan(p,u)<=u.steps||m&&this.aimable(m,p)))tile(p,'#f7c15472','#ffedaa',2.4);
-    if(this.hover&&this.hover.hp>0)tile(this.hover,'#f6b72f66','#ffe6aa',2.4);
+    for(const f of bright)tile(f,'#e765325c','#ffbe83',1.8);
+    if(this.path?.length){
+      c.save();c.strokeStyle='#d7fff0';c.lineWidth=1.25/this.scale;c.setLineDash([5/this.scale,4/this.scale]);
+      c.beginPath();this.path.forEach((f,i)=>c[i?'lineTo':'moveTo'](X(f),Y(f)));c.stroke();c.restore();
+    }
   }
   over(c,v,t){
-    const z=this.scale;
-    if(this.manual&&!this.action&&this.cursor&&inside(this.cursor.x,this.cursor.y)&&this.activeSet.has(cell(this.cursor))){
-      diamond(c,X(this.cursor),Y(this.cursor),59,29);c.fillStyle='#efc75a41';c.fill();c.strokeStyle='#fff1bb';c.lineWidth=2.4/z;c.stroke();
+    const z=this.scale,point=this.cursor,m=this.action;
+    if(this.manual&&this.selectable(point)){
+      diamond(c,X(point),Y(point),55,26);c.fillStyle=m?'#ffb05b42':'#89efe64a';c.fill();
+      c.strokeStyle=m?'#fff1b7':'#dbfff5';c.lineWidth=2.2/z;c.stroke();
     }
     c.save();c.textAlign='center';c.textBaseline='middle';
-    const highlighted=this.action&&this.cursor&&this.aimable(this.action,this.cursor)?this.targets(this.action,this.cursor):[];
+    const highlighted=m&&this.selectable(point)?this.targets(m,point):[];
     for(const u of this.units){
       if(u.hp<=0)continue;
       const p=u.anim||u,x=X(p),y=Y(p),a=u===this.actor,h=highlighted.includes(u);
-      if(a||h){
-        c.fillStyle=h?'#ff9b53':'#ffe39a';c.strokeStyle='#563019';c.lineWidth=1.5/z;
-        const yy=y-140-5*Math.sin(t*.005);c.beginPath();c.moveTo(x-9/z,yy-8/z);c.lineTo(x,yy+1/z);c.lineTo(x+9/z,yy-8/z);c.closePath();c.fill();c.stroke();
+      c.globalAlpha=u.moveFade??1;
+      if((a&&this.manual)||h||u===this.hover){
+        c.strokeStyle=h?'#ffd399':a?'#fce5a5':u.ally?'#9cf5d1':'#ffab8f';
+        c.lineWidth=1.9/z;c.beginPath();c.ellipse(x,y+4,31,13,0,0,Math.PI*2);c.stroke();
       }
-      const width=clamp(58*z,23,69)/z,xx=x-width/2,yy=y-126;
-      c.fillStyle='#121e1ee6';c.fillRect(xx-1/z,yy-1/z,width+2/z,6/z);
-      c.fillStyle=u.ally?'#5ae1c1':'#fd7252';c.fillRect(xx,yy,width*clamp(u.hp/u.r[18],0,1),4/z);
-      if(u.r[20]>0){c.fillStyle='#beeb55';c.beginPath();c.arc(xx-4/z,yy+1.5/z,2.6/z,0,Math.PI*2);c.fill()}
+      if(a||h){
+        c.fillStyle=h?'#ffac68':'#ffe39a';c.strokeStyle='#3c281c';c.lineWidth=1.2/z;
+        const yy=y-145-3*Math.sin(t*.005),tip=Math.min(7/z,28);
+        c.beginPath();c.moveTo(x-tip,yy-tip);c.lineTo(x,yy+tip*.14);c.lineTo(x+tip,yy-tip);c.closePath();c.fill();c.stroke();
+      }
+      // Neighbouring cells have centres 64 by 32 apart. Fixed minimum
+      // screen widths made one bar obscure the next on distant formations.
+      const width=Math.min(58,65/z),xx=x-width/2,yy=y-126;
+      const border=Math.min(1/z,5),height=Math.min(4/z,14);
+      c.fillStyle='#102320f0';c.fillRect(xx-border,yy-border,width+2*border,height+2*border);
+      c.fillStyle=u.ally?'#70e3c1':'#ff8a6c';c.fillRect(xx,yy,width*clamp(u.hp/u.r[18],0,1),height);
+      if(u.r[20]>0){c.fillStyle='#beeb55';c.beginPath();c.arc(xx-Math.min(4/z,10),yy+height/2,Math.min(2.6/z,7),0,Math.PI*2);c.fill()}
     }
+    c.globalAlpha=1;
     if(this.fx)this.effect(c,this.fx);
     c.restore();
   }
@@ -347,15 +513,27 @@ class Arena extends Duel{
     if(this.peek)this.frame();
     const track=stepTrack(this,u,dst);
     if(!this.move(dst))return;
-    u.pose='walk';this.moved=true;
-    await tween(Math.min(620,d*timing.move)/this.rate,t=>{
-      const f=(track.length-1)*t,j=Math.min(track.length-2,Math.floor(f)),a=track[j],b=track[j+1];
-      u.anim={x:a.x+(b.x-a.x)*(f-j),y:a.y+(b.y-a.y)*(f-j)};
-      u.dir=DIR[dirOf(b.x-a.x,b.y-a.y)];
-      u.frame=Math.floor(t*d*1.65)%4;
-    });
+    this.moved=true;
+    if(track.length>1){
+      u.pose='walk';
+      const distance=track.length-1;
+      await tween(Math.min(620,distance*timing.move)/this.rate,t=>{
+        const f=distance*t,j=Math.min(distance-1,Math.floor(f)),a=track[j],b=track[j+1];
+        u.anim={x:a.x+(b.x-a.x)*(f-j),y:a.y+(b.y-a.y)*(f-j)};
+        u.dir=DIR[dirOf(b.x-a.x,b.y-a.y)];
+        u.frame=Math.floor(t*distance*1.65)%4;
+      });
+    }else{
+      // Some legal endpoints are separated by a fully closed wall. The
+      // destination and cost follow the MOD, but the actor never walks through it.
+      u.anim=p;
+      await tween(Math.min(360,d*timing.move)/this.rate,t=>{
+        u.anim=t<.5?p:dst;u.moveFade=Math.abs(t*2-1);
+      });
+      delete u.moveFade;
+    }
     u.anim=null;u.pose='idle';u.frame=0;
-    const v=this.v,q=v.project(u.x,u.y);if(q.x<36||q.x>v.w-36||q.y<145*v.scale+48||q.y>v.h*.68)this.frame();
+    const v=this.v,q=v.project(u.x,u.y);if(q.x<72||q.x>v.w-72||q.y<145*v.scale+56||q.y>this.fieldBottom-22)this.frame();
   }
   async attack(m,t){
     const u=this.actor;
@@ -418,14 +596,21 @@ class Arena extends Duel{
   async play(flag){
     const v=this.v,a=this.app;
     a.fighter=this;v.battle=this;v.talk=false;v.pointer=null;v.hover=null;v.tip=null;this.frame();
+    v.canvas.addEventListener('pointerdown',this.onDown);
     v.canvas.addEventListener('pointermove',this.onMove);
-    await v.load();v.draw();a.snd.play(this.w[8]||6);
+    v.canvas.addEventListener('pointercancel',this.onCancel);
+    v.canvas.addEventListener('pointerleave',this.onLeave);
+    const faces=new Set([this.actor,...this.queue.slice(0,5)].filter(Boolean).map(u=>u.actor));
+    const portraits=[...faces].map(id=>{
+      const img=new Image();img.src=portrait(id);return img.decode().catch(()=>{});
+    });
+    await Promise.all([v.load(),...portraits]);v.draw();a.snd.play(this.w[8]||6);
     await a.shade(false);
     while(this.result===null){
       if(!this.actor||!this.actor.hp){this.next();continue}
-      if(this.peek)this.frame();
+      if(this.peek||this.assist)this.frame();
       const q=v.project(this.actor.x,this.actor.y);
-      if(q.x<20||q.x>v.w-20||q.y<35||q.y>v.h*.72||this.actor.ally&&this.actor.steps*32*this.scale+q.y>v.h*.76)this.frame();
+      if(q.x<52||q.x>v.w-52||q.y<126*v.scale+54||q.y>this.fieldBottom-28)this.frame();
       if(this.round%50===0&&this.actor.ally)this.auto=false;
       await this.turn();
     }
@@ -438,7 +623,10 @@ class Arena extends Duel{
     return this.result;
   }
   unbind(){
-    this.v.canvas.removeEventListener('pointermove',this.onMove);this.v.canvas.style.cursor='default';
+    const c=this.v.canvas;
+    c.removeEventListener('pointerdown',this.onDown);c.removeEventListener('pointermove',this.onMove);
+    c.removeEventListener('pointercancel',this.onCancel);c.removeEventListener('pointerleave',this.onLeave);
+    c.style.cursor='default';
   }
 }
 export async function combat(app,id,flag){

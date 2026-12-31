@@ -1,4 +1,6 @@
 import {button as b,wrap,head,pic,bar,clock} from './ui.mjs';
+import {standDown,waitingSpot} from './muster.mjs';
+import {talkName} from './residents.mjs';
 import {esc,icon} from './view.mjs';
 import {clamp,manhattan} from './game.mjs';
 import {names,yin,holder,nextLevel,trainCost,requirements,effects,special,assign,medicate,assist,skillLv} from './progression.mjs';
@@ -9,6 +11,20 @@ const empty=s=>'<div class="empty">'+s+'</div>';
 const gauge=(r,k,max,cls='')=>'<div><div class="row spread"><span>'+names[k]+'</span>'+num(r[k]+' / '+max)+'</div>'+bar(r[k],max,cls)+'</div>';
 const stat=(n,x)=>'<div class="row spread"><span>'+n+'</span>'+num(x)+'</div>';
 const tag=(v,cls='')=>'<span class="trait '+cls+'">'+v+'</span>';
+const slotField=q=>q[41]===2?61:q[39]+23;
+function itemEffects(db,id){
+  if(id<0||!db.item[id])return '<span class="muted">空</span>';
+  const list=effects(db.item[id]);
+  if(db.item[id][41]===2&&db.item[id][36]>0)list.unshift((db.skillName[db.item[id][36]]||'武学')+' · 武学');
+  return list.length?list.map(x=>'<span>'+esc(x)+'</span>').join(''):'<span class="muted">无属性变化</span>';
+}
+function compareItem(g,id,person){
+  const q=g.db.item[id],old=g.role(person)[slotField(q)],kind=q[41]===2?'练功':'装备';
+  if(old===id)return '<section class="comparison"><strong>当前已'+kind+'</strong><p class="muted">点下方同行可卸下或停止修炼；点其他同行会转移。</p></section>';
+  return '<section class="comparison" aria-label="'+kind+'对比"><div class="compare-head"><strong>更换对比</strong><span class="muted">'+esc(g.name(person))+'</span></div><div class="compare-grid">'+
+    '<div><small>当前'+kind+'</small><b>'+esc(old>=0?g.db.itemName[old]:'未选择')+'</b><div class="compare-effects">'+itemEffects(g.db,old)+'</div></div>'+
+    '<div class="compare-next"><small>选择后</small><b>'+esc(g.db.itemName[id])+'</b><div class="compare-effects">'+itemEffects(g.db,id)+'</div></div></div></section>';
+}
 function roster(g,current){
   return '<nav class="members scroll">'+g.s.party.map((i,j)=>{
     const a=g.role(i);
@@ -28,6 +44,7 @@ export const sheets={
   party(j=0,tab=0,back=()=>this.hide()){
     const g=this.g,db=g.db,m=g.s.party.length;
     j=(j+m)%m;const i=g.s.party[j],a=g.role(i),rank=g.rank(i),xp=nextLevel(db,a);
+    const reserve=g.sc===104&&waitingSpot(g,i);
     const left='<div class="row identity">'+pic(g.face(i))+'<section class="grow"><h2>'+esc(g.name(i))+'</h2>'+
       '<div class="row wrap">'+tag('等级 '+a[15])+tag(yin[a[40]]+'性内力')+(a[58]?tag('左右互搏'):'')+'</div>'+
       '<div class="muted">'+(xp?'阅历  '+a[16]+' / '+xp:'已至满级')+'</div>'+(xp?bar(a[16],xp,'golden'):'')+'</section></div>';
@@ -48,9 +65,9 @@ export const sheets={
     const html='<div class="row spread heading"><h2>同行侠客</h2><div class="row">'+(m>1?b('prev','‹ 上一位','minor')+'<span class="muted">'+(j+1)+' / '+m+'</span>'+b('next','下一位 ›','minor'):'')+b('back','返回','minor')+'</div></div><div class="line"></div>'+ '<div class="inside">'+roster(g,j)+'<article class="person scroll">'+left+
       '<div class="row sectiontabs">'+b('stats','人物状态',tab===0?'on':'')+b('skills','武学与装备',tab===1?'on':'')+'</div>'+content+
       '<div class="row wrap person-actions">'+b('drug','服药')+b('aid','医疗','',a[46]<=0)+b('cure','解毒','',a[48]<=0)+
-      (db.leave.includes(i)?b('leave','暂别','minor'):'')+'</div></article></div>';
+      (reserve?b('leave','回营待命','minor'):g.sc!==104&&db.leave.includes(i)?b('leave','暂别','minor'):'')+'</div></article></div>';
     const reopen=()=>this.party(j,tab,back);
-    this.show(wrap(html,'sheet'),async k=>{
+    this.show(wrap(html,'sheet party-sheet'),async k=>{
       if(k==='back')return back();
       if(k==='prev'||k==='next')return this.party(j+(k==='prev'?-1:1),tab,back);
       if(k.startsWith('who/'))return this.party(+k.slice(4),tab,back);
@@ -72,6 +89,13 @@ export const sheets={
         reopen();
       }
       if(k==='leave'){
+        if(g.sc===104){
+          if(!reserve||!await this.ask('让'+g.name(i)+'回营待命？','回营待命','留在队中','本场尚未开战，可以在岛上原处再邀同行。'))return reopen();
+          if(!standDown(g,i))return reopen();
+          this.hide();this.follow();this.auto();this.refresh();await this.view.load();
+          this.notice(g.name(i)+' 已回营待命',1200);
+          return;
+        }
         const yes=await this.ask('与'+g.name(i)+'暂别？','暂别','留在队中','日后可回小村再邀同行。');
         if(!yes)return reopen();this.hide();await this.story(100+2*db.leave.indexOf(i));
       }
@@ -90,7 +114,10 @@ export const sheets={
     const t=target||this.nearest(),canUse=t?.kind==='event'&&g.event(t.id)?.[3]>0&&manhattan(g.s,t)<=1;
     const heading='<div class="row spread heading"><h2>随身行囊</h2><span class="gold">银两 '+num(g.count(174))+'</span>'+b('back','‹ 返回','minor')+'</div><div class="line"></div>';
     const filters=field==null?tabs.map(([k,n])=>b('tab/'+k,n,filter===k?'on':'')).join(''):'<h3>'+esc(g.name(person))+' · '+({23:'兵器',24:'防具',61:'修炼'})[field]+'</h3>';
-    const tiles=ids.map(i=>b('id/'+i,icon(art,i)+'<span>'+esc(db.itemName[i])+'</span>'+(g.count(i)>1?'<small>×'+g.count(i)+'</small>':'')+(holder(g,i)>=0?'<em></em>':''),'tile'+(id===i?' on':''))).join('');
+    const tiles=ids.map(i=>{
+      const h=holder(g,i),label=h>=0?(db.item[i][41]===2?'修炼中 · ':'已装备 · ')+g.name(h):'';
+      return b('id/'+i,icon(art,i)+'<span>'+esc(db.itemName[i])+'</span>'+(g.count(i)>1?'<small>×'+g.count(i)+'</small>':'')+(h>=0?'<em title="'+esc(label)+'"></em>':''),'tile'+(id===i?' on':''),false,label?'当前'+label:'');
+    }).join('');
     const q=db.item[id],who=q?holder(g,id):-1;
     const detail=()=>{
       if(!q)return empty('暂无物品');
@@ -99,17 +126,18 @@ export const sheets={
       const title='<div class="item-title row">'+icon(art,id)+'<div><h3>'+esc(db.itemName[id])+'</h3><small class="muted">'+(type===1?(q[39]?'防具':'兵器'):tabs[type+1][1])+(who>=0?' · '+esc(g.name(who))+(type===2?'修炼中':'已装备'):'')+'</small></div></div>'+
         '<div class="desc">'+esc(db.itemText[id])+'</div>';
       const info='<div class="row wrap traits">'+[...changes.map(s=>tag(s)),...req.map(t=>tag(esc(t.text),t.ok?'plain':'low'))].join('')+'</div>';
-      const targets=[1,2,3].includes(type)?'<div class="pickers">'+g.s.party.map(i=>{
+      const comparison=[1,2].includes(type)?compareItem(g,id,person??(who>=0?who:g.s.party[0])):'';
+      const targets=[1,2,3].includes(type)?comparison+'<div class="pickers">'+g.s.party.map(i=>{
         const a=g.role(i),missing=requirements(g,id,i).filter(t=>!t.ok);
         return b('use/'+i,pic(g.face(i))+'<div class="grow"><strong>'+esc(g.name(i))+'</strong><div class="muted">'+
           (type===3?'命 '+a[17]+'/'+a[18]+'　内 '+a[41]+'/'+a[42]:who===i?(type===2?'修炼中':'已装备'):missing.length?'<span class="warn">'+esc(missing[0].text)+'</span>':'可'+(type===1?'装备':'修炼'))+'</div></div><span class="gold">'+
-          (who===i?(type===2?'停练':'卸下'):type===3?'服用':type===2?'修炼':'装备')+'</span>','person-pick'+(person===i?' on':''),who!==i&&!!missing.length,missing.map(x=>x.text).join('，'));
+          (who===i?(type===2?'停练':'卸下'):who>=0?'转给':type===3?'服用':type===2?'修炼':'装备')+'</span>','person-pick'+(person===i?' on':''),who!==i&&!!missing.length,missing.map(x=>x.text).join('，'));
       }).join('')+'</div>':(id===182?b('map','展开山河图','strong'):type===4?'<p class="muted">战斗时可选用暗器。</p>':
         canUse?b('present','使用'+esc(db.itemName[id]),'strong'):'<p class="muted">靠近可互动的人或物后使用。</p>');
       return title+info+targets;
     };
     const reload=()=>this.bag(filter,id,back,target,person,field);
-    this.show(wrap(heading+'<nav class="row filters">'+filters+'</nav><div class="inside bag"><div class="tiles scroll">'+(tiles||empty('行囊中没有这类物品'))+'</div><aside class="detail scroll">'+detail()+'</aside></div>','sheet'),async k=>{
+    this.show(wrap(heading+'<nav class="row filters">'+filters+(field==null?'<span class="ownership-key">菱标：已由同行持有</span>':'')+'</nav><div class="inside bag"><div class="tiles scroll">'+(tiles||empty('行囊中没有这类物品'))+'</div><aside class="detail scroll">'+detail()+'</aside></div>','sheet bag-sheet'),async (k,el,e)=>{
       if(k==='back')return back();
       if(k==='map')return this.map(reload);
       if(k==='present'&&canUse){
@@ -122,11 +150,17 @@ export const sheets={
       if(k.startsWith('tab/'))return this.bag(k.slice(4),null,back,target,person);
       if(k.startsWith('id/')){id=Number(k.slice(3));return reload()}
       if(!k.startsWith('use/'))return;
-      const i=+k.slice(4);person=i;
+      const i=+k.slice(4);
+      if(e?.pointerType==='touch'&&q[41]!==3&&person!==i){person=i;return reload()}
+      person=i;
       if(q[41]===3){
         const result=medicate(g,id,i);
         this.notice(result.length?g.name(i)+' · '+result.join('，'):'未见疗效，物品已保留。');
       }else{
+        if(who>=0&&who!==i){
+          const ok=await this.ask('将'+db.itemName[id]+'从'+g.name(who)+'转给'+g.name(i)+'？','转给'+g.name(i),'取消','原持有人会立即卸下此物品。');
+          if(!ok)return reload();
+        }
         if(special(id)&&who!==i&&g.role(i)[14]!==2){
           const ok=await this.ask('确定修炼'+db.itemName[id]+'？','坚持修炼','取消','欲练此功，必先自宫。此举无法撤销。');
           if(!ok)return reload();
@@ -147,6 +181,12 @@ export const sheets={
         if(!e.repeat)this.modal.querySelector('.detail button:not(:disabled)')?.focus();return true;
       }
     }});
+    if(q&&[1,2].includes(q[41])){
+      const preview=i=>{const box=this.modal.querySelector('.comparison');if(box)box.outerHTML=compareItem(g,id,i)};
+      this.modal.querySelectorAll('.person-pick').forEach((el,j)=>{
+        const i=g.s.party[j];el.addEventListener('pointerenter',()=>preview(i));el.addEventListener('focus',()=>preview(i));
+      });
+    }
     this.modal.querySelector('.tile.on')?.scrollIntoView({block:'nearest'});
   },
 
@@ -154,7 +194,7 @@ export const sheets={
     const g=this.g,db=g.db,events=[...g.s.journal].reverse(),selected=events[index];
     const title=head('江湖行记');
     const line=(code,p,scene)=>{
-      const a=db.events[code];return [a[p+3]===2?'':g.who(a[p+2],scene),db.talk[a[p+1]]];
+      const a=db.events[code];return [a[p+3]===2?'':talkName(g,scene,a[p+2],db.talk[a[p+1]]),db.talk[a[p+1]]];
     };
     const options=events.map(([code,scene,pcs],j)=>{
       const item=pcs.map(p=>line(code,p,scene)),who=item.find(l=>l[0]&&l[0]!==g.s.name)?.[0]||item[0]?.[0];

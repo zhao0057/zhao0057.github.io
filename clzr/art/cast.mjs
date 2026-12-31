@@ -33,11 +33,19 @@ export function townSheet(signal,cache,key,src,ready,loadImage){
     ready(sheet);
   },loadImage);
 }
+// Retry only idempotent asset reads, sharing the pending promise with every
+// consumer. Never replay a movement, a script or a storage operation here.
+export async function retryRead(read){
+  try{return await read()}catch{
+    await new Promise(resolve=>setTimeout(resolve,180));
+    return read();
+  }
+}
 function acquire(name,signal) {
   if(pictures.has(name))return Promise.resolve(pictures.get(name));
   if(waiting.has(name))return waiting.get(name);
   const src=url(name);
-  const promise=new Promise((resolve,reject)=>{
+  const promise=retryRead(()=>new Promise((resolve,reject)=>{
     const pic=new Image();
     pic.decoding='async';
     pic.onload=async()=>{
@@ -49,7 +57,7 @@ function acquire(name,signal) {
     pic.onerror=()=>reject(new Error('Missing game sprite '+src));
     if(signal)townSheet(signal,pictures,name,src,resolve,()=>{pic.src=src});
     else pic.src=src;
-  }).finally(()=>waiting.delete(name));
+  })).finally(()=>waiting.delete(name));
   waiting.set(name,promise);
   return promise;
 }

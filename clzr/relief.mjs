@@ -15,6 +15,58 @@ function path(c,pts){
   c.beginPath();c.moveTo(...pts[0]);for(let j=1;j<pts.length;j++)c.lineTo(...pts[j]);c.closePath();
 }
 const lerp=([a,b],[x,y],t)=>[a+t*(x-a),b+t*(y-b)];
+const cornersWide=65,cornerCount=cornersWide*cornersWide,maxWallHeight=139;
+
+// Each projected grid edge advances by 32 px in depth. Limit the rise along
+// connected edges so a narrow rock shelf cannot fold over the bank behind it.
+function limitSlopes(heights,links){
+  const rise=26;
+  let current=heights,next=new Float32Array(cornerCount);
+  for(let pass=0;pass<Math.ceil(maxWallHeight/rise);pass++){
+    let changed=false;
+    for(let k=0;k<cornerCount;k++){
+      let z=current[k];
+      const mask=links[k];
+      if(mask&1)z=Math.min(z,current[k-1]+rise);
+      if(mask&2)z=Math.min(z,current[k+1]+rise);
+      if(mask&4)z=Math.min(z,current[k-cornersWide]+rise);
+      if(mask&8)z=Math.min(z,current[k+cornersWide]+rise);
+      next[k]=z;
+      if(next[k]<current[k])changed=true;
+    }
+    if(!changed)return current;
+    [current,next]=[next,current];
+  }
+  return current;
+}
+
+// The original wall lamps (2448/2449) have a bronze bracket and a wick.
+// Fit them inside the exposed face. Even a very short wall cannot leave
+// a detached flame in the room behind it. Painted once in the terrain.
+function sconce(c,a,b,d,e,side){
+  const base=lerp(d,e,.5),top=lerp(a,b,.5);
+  const [x,y]=lerp(base,top,.49),u=Math.min(1.06,(base[1]-top[1])/68);
+  if(u<.25)return;
+  c.save();c.translate(x,y);c.scale(u*side,u);
+  // Leave the glow transparent by the nearest masonry seam. Otherwise
+  // the per-face clip would give every other stone a bright square edge.
+  const light=c.createRadialGradient(-8,-12,1,-8,-12,23);
+  light.addColorStop(0,'#fff6adcf');light.addColorStop(.37,'#f595369a');light.addColorStop(1,'#cc551100');
+  c.fillStyle=light;c.fillRect(-32,-36,48,48);
+  c.lineJoin='round';c.lineCap='round';
+  function piece(p,fill,ink='#38231c',width=2){
+    const path=new Path2D(p);
+    c.fillStyle=fill;c.fill(path);
+    if(ink){c.strokeStyle=ink;c.lineWidth=width;c.stroke(path)}
+  }
+  piece('M-7 -10L6 -4L6 17L-7 10Z','#76402b');
+  piece('M-3 1L3 4L3 12L-3 9Z','#c7894a');
+  piece('M1 6L-9 9L-11 -4L-7 -4L-6 4L0 2Z','#93603a');
+  piece('M-20 -4Q-11 0 1 -5Q-3 4 -9 2Q-16 2 -20 -4Z','#ba8042');
+  piece('M-11 -4C-20 -9 -9 -17 -11 -24C-5 -19 -8 -17 -4 -13Q0 -5 -11 -4Z','#fdae4f','#d67225',1.35);
+  piece('M-12 -5Q-14 -9 -9 -16Q-5 -10 -9 -5Z','#ffffcf',null);
+  c.restore();
+}
 export function relief(v,isStone){
   const mass=new Uint8Array(4096),cliff=new Uint8Array(4096),corners=new Map();
   for(let j=0;j<4096;j++){
@@ -42,16 +94,25 @@ export function relief(v,isStone){
     if(!content&&edge)for(const a of q)empty[a]=1;
   }
   for(let k=0;k<4096;k++)if(empty[k])mass[k]=1;
-  const vertex=(x,y)=>{
-    const k=x+y*65;if(corners.has(k))return corners.get(k);
+  const candidates=new Float32Array(cornerCount),links=new Uint8Array(cornerCount);
+  for(let y=0;y<cornersWide;y++)for(let x=0;x<cornersWide;x++){
+    const k=x+y*cornersWide;
     const a=solid(x-1,y-1),b=solid(x,y-1),d=solid(x-1,y),e=solid(x,y),n=+a+b+d+e;
-    const X=(x-y)*64,Y=(x+y-1)*32,noise=h(x,y,1),n2=h(x,y,7);
-    let z=a&&!e?116+noise*23:n===4?72+noise*12:e&&a?83+noise*17:e?9+noise*7:62+noise*16;
+    if(!n)continue;
+    const noise=h(x,y,1);
+    let z=a&&!e?116+noise*(maxWallHeight-116):n===4?72+noise*12:e&&a?83+noise*17:e?9+noise*7:62+noise*16;
     // Front lips must not occupy the standing space on the far bank of a narrow passage.
     if(!a||!b&&!d)z=Math.min(z,13+noise*6);
     else if(!solid(x-2,y-2)||!solid(x-2,y-1)||!solid(x-1,y-2))z=Math.min(z,55+noise*6);
     else if(!solid(x-3,y-3))z=Math.min(z,111+noise*8);
-    const top=[X+(n2-.5)*11,Y-z],base=[X,Y+1];
+    candidates[k]=z;
+    links[k]=(a||d?1:0)|(b||e?2:0)|(a||b?4:0)|(d||e?8:0);
+  }
+  const heights=limitSlopes(candidates,links);
+  const vertex=(x,y)=>{
+    const k=x+y*cornersWide;if(corners.has(k))return corners.get(k);
+    const X=(x-y)*64,Y=(x+y-1)*32,noise=h(x,y,7);
+    const top=[X+(noise-.5)*11,Y-heights[k]],base=[X,Y+1];
     const vert={top,base};corners.set(k,vert);return vert;
   };
   function face(c,A,B,side,col,mode,x,y){
@@ -92,6 +153,7 @@ export function relief(v,isStone){
       }
     }
     if(side>0){c.fillStyle='#0d1a233b';c.fillRect(Math.min(a[0],b[0])-6,top-2,83,z+85)}
+    if(mode===3&&!v.battle&&(v.read(2,x,y)>>1)===(side>0?2448:2449))sconce(c,a,b,d,e,side);
     c.beginPath();c.moveTo(...a);c.lineTo(...b);c.strokeStyle=lit;c.lineWidth=3;c.globalAlpha=.5;c.stroke();
     c.restore();
     const shadow=c.createLinearGradient(d[0],d[1],d[0]-side*16,d[1]+29);

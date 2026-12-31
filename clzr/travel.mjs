@@ -2,6 +2,7 @@ import {clamp,dirOf,manhattan,DIR} from './game.mjs';
 import {esc,now} from './view.mjs';
 import {$,writeSetting} from './ui.mjs';
 import {stepRule,headings,directions,stickDirection} from './stride.mjs';
+import {roomTarget} from './residents.mjs';
 import {toolbar,vector} from './controls.mjs';
 export const travel={
   // Motion is transient. Save files contain only completed cells, never a half step.
@@ -36,7 +37,12 @@ export const travel={
     }
     if(g.sc<0&&details){const el=this.hud.querySelector('.place small');if(el&&el.textContent!==details)el.textContent=details}
     this.view.tip=this.path.length||this.step?null:this.nearest();this.view.dirty=true;
+    const tip=this.view.tip;
+    if(tip?.face>=0&&tip.d?.[2]>0)this.speechArt(g.db.faces[tip.face]??0);
   },
+  // A failed walk or locked door only describes the current view. Leave
+  // unrelated messages (especially failed writes) intact on a map change.
+  routeHint(msg,ms){this.notice(msg,ms,true)},
   nearest(){
     const g=this.g,{x,y,dir}=g.s;
     const u=x+DIR[dir][0],v=y+DIR[dir][1];
@@ -46,6 +52,11 @@ export const travel={
     }else if(u>=0&&u<64&&v>=0&&v<64){
       const info=this.view.eventInfo(g.idAt(u,v));
       if(info?.active)return info;
+      // The four sections of a dining table are one conversation.
+      if(info?.seat||info?.fragment){
+        const e=roomTarget(this.view,info);
+        if(e?.active)return e;
+      }
     }
     return null;
   },
@@ -55,8 +66,8 @@ export const travel={
     if(!this.free())return;
     // Finish the current step before resolving the target. Never interact from
     // the previous tile or carry a buffered action across a scripted event.
-    if((k==='find'||k==='bag')&&this.step){
-      const face=this.tapped;
+    if(this.step&&k!=='zoom'&&k!=='speed'){
+      const face=k==='find'||k==='bag'?this.tapped:null;
       this.halt();this.afterStep={k,face};return;
     }
     const back=()=>this.hide();
@@ -66,7 +77,7 @@ export const travel={
         if(this.g.sc<0)this.opt.speed=this.opt.speed===4?1:this.opt.speed*2;
         else this.opt.roomSpeed=this.opt.roomSpeed===1?2:1;
       }
-      writeSetting(this.opt);if(k==='zoom')this.notice('镜头 · '+['近景','标准','远景','超远'][this.opt.zoom],900);this.refresh();return;
+      writeSetting(this.opt);if(k==='zoom')this.routeHint('镜头 · '+['近景','标准','远景','超远'][this.opt.zoom],900);this.refresh();return;
     }
     if(k==='exit'){
       if(this.g.sc<0||this.g.sc===21)return;
@@ -74,8 +85,8 @@ export const travel={
       const g=this.g,ports=g.ports();
       const targets=ports.some(p=>p.to===-1)?ports.filter(p=>p.to===-1):ports;
       const route=g.route(targets);
-      if(!route)return this.notice('通路被挡住了。');
-      if(!route.length)return void this.cross(targets.find(t=>!manhattan(t,g.s)));
+      if(!route)return this.routeHint('通路被挡住了。');
+      if(!route.length)return this.activate({...targets.find(t=>!manhattan(t,g.s)),kind:'exit'});
       this.setPath(route);return;
     }
     this.halt(true);
@@ -93,13 +104,14 @@ export const travel={
     this.halt(true);
     if(t)return this.activate(t);
     const pos=g.s,idx=g.sc>=0?g.idAt(pos.x,pos.y):-1;
-    if(g.event(idx)?.[2]>0)return this.activate(this.view.eventInfo(idx));
+    const under=this.view.eventInfo(idx);
+    if(under?.active)return this.activate(under);
     if(g.sc>=0){
       const [dx,dy]=DIR[g.s.dir];
       const door=g.ports().find(p=>p.x===pos.x+dx&&p.y===pos.y+dy);
       if(door&&g.pass(door.x,door.y)){this.setPath([door]);return}
     }
-    this.notice('请面向人物或物品',950);
+    this.routeHint('请面向人物或物品',950);
   },
   activate(t){
     if(!this.free()||!t)return;
@@ -107,14 +119,23 @@ export const travel={
     if(t.kind==='gate'){
       const door=g.doors(t.id).find(p=>manhattan(p,g.s)<=1);
       if(!door)return this.walkTo(t);
-      if(!g.canEnter(t.id))return this.notice(g.db.scene[t.id][9]===2?'山壁陡峭，轻功尚有不及。':'门扉紧闭。');
+      if(!g.canEnter(t.id))return this.routeHint(g.db.scene[t.id][9]===2?'山壁陡峭，轻功尚有不及。':'门扉紧闭。');
       g.s.dir=dirOf(door.x-g.s.x,door.y-g.s.y);return void this.cross(t);
     }
-    if(t.kind==='exit')return void this.cross(t);
-    if(manhattan(g.s,t)>1)return this.walkTo(t);
-    const d=g.event(t.id);
-    if(!d)return;
-    g.s.dir=dirOf(t.x-g.s.x,t.y-g.s.y);
+    if(t.kind==='exit'){
+      const door=g.ports().find(p=>!manhattan(p,t)&&p.to===t.to);
+      if(!door||!g.pass(door.x,door.y))return this.routeHint('通路被挡住了。');
+      if(manhattan(g.s,door))return this.walkTo(t);
+      return void this.cross(door);
+    }
+    // The scene or its actor can have changed since a click was captured.
+    if(t.kind!=='event'||g.idAt(t.x,t.y)!==(t.via??t.id))return;
+    const cell=this.view.eventInfo(t.via??t.id);
+    const live=t.via==null?cell:roomTarget(this.view,cell);
+    if(!live?.active||live.id!==t.id)return;
+    if(manhattan(g.s,t)>1)return this.walkTo(live);
+    const d=live.d;
+    if(t.x!==g.s.x||t.y!==g.s.y)g.s.dir=dirOf(t.x-g.s.x,t.y-g.s.y);
     if(d[2]>0)return void this.story(d[2],t.id);
     if(d[3]>0)this.bag('all',null,()=>this.hide(),t);
   },
@@ -137,6 +158,7 @@ export const travel={
     await this.shade(true);
     try{
       if(t.kind==='gate'){if(!g.enter(t.id))return}else g.travel(t);
+      if(this.localNotice)this.clearNotice();
       this.follow();await this.view.load();this.view.draw();this.song();
     }catch(e){
       g.s=before;g.reindex();this.follow();this.song();this.problem(e);return;
@@ -165,7 +187,12 @@ export const travel={
         // A silent script may have moved the target, sealed a door or removed the NPC.
         const target=goal?.kind==='event'?this.view.eventInfo(goal.id):goal;
         if(target?.active)this.walkTo(target);
-        else if(!target&&path.length)this.walkTo(path.at(-1));
+        else if(!target&&path.length){
+          // A* returns bare coordinates. The last cell of an exit route must
+          // retain its meaning when the silent scene script forces a replan.
+          const end=path.at(-1),port=g.ports().find(p=>!manhattan(p,end));
+          this.walkTo(port?{...port,kind:'exit'}:end);
+        }
       }
       this.resumeKeys(physical);
     }
@@ -186,6 +213,23 @@ export const travel={
   walkTo(t){
     if(!this.free())return;
     const g=this.g,v=this.view,from=this.step?.to||g.s;
+    if(t.kind==='event'){
+      t=roomTarget(v,t)??t;
+      if(manhattan(t,from)>1){
+        for(const q of g.near(from.x,from.y)){
+          const side=v.eventInfo(g.idAt(q.x,q.y));
+          if(side?.fragment&&side.mainId===t.id){
+            const adjacent=roomTarget(v,side);
+            // The middle of his robe and the nearer sleeve can overlap in
+            // screen space. A live sleeve already runs the same encounter.
+            if(adjacent?.active&&(adjacent.via!=null||adjacent.fragment&&adjacent.mainId===t.id)){
+              t=adjacent;break
+            }
+          }
+        }
+      }
+    }
+    if((t.kind==='event'||t.kind==='exit')&&!manhattan(t,from))return this.setPath([],t);
     if(g.sc===21&&!manhattan(t,from))return;
     if(g.sc===21&&manhattan(t,from)>1){
       const p=v.project(t.x,t.y),me=v.project(from.x,from.y);
@@ -196,12 +240,15 @@ export const travel={
     if(t.kind==='gate'){goals=g.doors(t.id).flatMap(p=>g.near(p.x,p.y));action=t}
     else if(t.kind==='event'){goals=g.near(t.x,t.y);action=t}
     else if(t.kind!=='exit'&&!g.pass(t.x,t.y))goals=g.near(t.x,t.y);
-    let path=g.route(goals,from);
+    // A path must not end on a doorway merely because it is the
+    // shortest way to reach something beside it.
+    const exits=g.ports(),safe=points=>points.filter(p=>!exits.some(q=>!manhattan(p,q)));
+    let path=g.route(t.kind==='exit'?goals:safe(goals),from);
     if(!path&&t.kind!=='event'&&t.kind!=='gate'&&!g.pass(t.x,t.y)){
       const outer=g.near(t.x,t.y).flatMap(q=>g.near(q.x,q.y));
-      path=g.route(outer,from);
+      path=g.route(safe(outer),from);
     }
-    if(!path){this.notice('这里走不过去。',940);return}
+    if(!path){this.routeHint('这里走不过去。',940);return}
     this.setPath(path,action);
   },
   atPointer(x,y){
@@ -209,12 +256,17 @@ export const travel={
     const hit=v.pick(x,y);if(hit&&hit.kind!=='unit')return hit;
     const p=v.unproject(x,y);
     if(g.sc<0){
+      if(p.x<0||p.x>=480||p.y<0||p.y>=480)return p;
       const k=p.y*480+p.x,index=g.world[4][k]*480+g.world[3][k];
       const id=g.gates.get(k)??g.symbols.get(index);
       if(id!=null)return {...p,id,kind:'gate',name:g.db.place[id],verb:'进入'};
     }else{
-      const d=v.eventInfo(g.idAt(p.x,p.y));if(d?.active)return d;
-      const door=g.ports().find(t=>!manhattan(p,t));if(door)return {...door,kind:'exit'};
+      const door=g.ports().find(t=>!manhattan(p,t));
+      if(door&&g.pass(p.x,p.y))return {...door,kind:'exit'};
+      const d=v.eventInfo(g.idAt(p.x,p.y));
+      if(!d?.paintedOnly&&(d?.active||d?.seat||d?.fragment)){
+        const t=roomTarget(v,d);if(t?.active)return t
+      }
     }
     return p;
   },
@@ -273,7 +325,7 @@ export const travel={
     if(this.keys.size||this.tapped){
       const d=this.tapped||this.intent();this.tapped=null;
       if(d)this.direct(d);
-    }else if(this.hold&&(this.hold.drag||t-this.hold.at>240)){
+    }else if(this.hold&&(this.hold.drag||!this.hold.target.kind&&t-this.hold.at>240)){
       const h=this.hold,p=v.project(g.s.x,g.s.y);h.active=true;
       h.dir=this.screenDir(h.x-(h.touch&&h.drag?h.x0:p.x),h.y-(h.touch&&h.drag?h.y0:p.y));
       if(h.dir)this.direct(h.dir);
@@ -294,6 +346,25 @@ export const travel={
       const k=e.target.closest('[data-tool]')?.dataset.tool;if(k)this.tool(k)
     };
     const c=this.view.canvas;
+    let wheel=0,lastWheel=-Infinity,lastZoom=-Infinity;
+    c.addEventListener('wheel',e=>{
+      if(!this.free()||e.ctrlKey||e.metaKey||!e.deltaY||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
+      e.preventDefault();
+      const t=now(),dy=e.deltaY*(e.deltaMode===1?30:e.deltaMode===2?120:1);
+      if(t-lastWheel>170||wheel*dy<0)wheel=0;
+      lastWheel=t;
+      if(t-lastZoom<130)return;
+      wheel+=dy;if(Math.abs(wheel)<48)return;
+      const zoom=clamp(this.opt.zoom+Math.sign(wheel),0,3);wheel=0;
+      if(zoom===this.opt.zoom)return;
+      lastZoom=t;this.opt.zoom=zoom;writeSetting(this.opt);
+      this.view.hover=null;this.routeHint('镜头 · '+['近景','标准','远景','超远'][zoom],800);this.refresh();
+    },{passive:false});
+    // The map and battlefield already act on pointerup. A tap can open
+    // a dialogue before the browser dispatches its compatibility click,
+    // which would then advance that dialogue or press a brand new button.
+    // Keep native click handling everywhere outside this canvas.
+    c.addEventListener('touchend',e=>{if(e.cancelable)e.preventDefault()},{passive:false});
     c.onpointerdown=e=>{
       if(this.fighter||!this.free()||e.button!==0||!e.isPrimary)return;
       const x=e.clientX,y=e.clientY;
@@ -306,7 +377,10 @@ export const travel={
       if(h&&h.id===e.pointerId){h.x=x;h.y=y;h.drag=h.drag||Math.hypot(h.x0-x,h.y0-y)>13;this.stick(h);return}
       if(e.pointerType!=='touch'){
         const hit=this.atPointer(x,y);c.style.cursor=hit.kind?'pointer':'default';
-        if(hit.id!==this.view.hover?.id||hit.kind!==this.view.hover?.kind){this.view.hover=hit.kind?hit:null;this.view.dirty=true}
+        if(hit.id!==this.view.hover?.id||hit.kind!==this.view.hover?.kind){
+          this.view.hover=hit.kind?hit:null;this.view.dirty=true;
+          if(hit.face>=0&&hit.d?.[2]>0)this.speechArt(this.g.db.faces[hit.face]??0);
+        }
       }
     };
     c.onpointerup=e=>{
@@ -315,6 +389,13 @@ export const travel={
       if(this.fighter)return this.fighter.click(e.clientX,e.clientY);
       const h=this.hold;if(!h||h.id!==e.pointerId)return;
       this.hold=null;if(h.active||!this.free())return;
+      // A short swipe can finish between two animation frames. Do not
+      // accidentally activate whatever was under the finger at touch-down.
+      if(h.drag||Math.hypot(e.clientX-h.x0,e.clientY-h.y0)>13){
+        this.strideTime=null;
+        if(h.touch&&!this.step)this.direct(this.screenDir(e.clientX-h.x0,e.clientY-h.y0));
+        return;
+      }
       this.walkTo(h.target);
     };
     c.onpointercancel=c.onlostpointercapture=e=>{if(this.hold?.id===e.pointerId){this.hold=null;this.releaseStick()}};
@@ -332,6 +413,9 @@ export const travel={
       return true;
     }
     if(e.repeat)return false;
+    if(k==='escape'&&(this.path.length||this.step||this.goal||this.hold||this.keys.size)){
+      this.halt();this.refresh();return true;
+    }
     if(['e',' ','enter'].includes(k)){this.tool('find');return true}
     const tool={f1:'settings',f2:'zoom',f3:'audio',backspace:'exit',b:'bag',i:'bag',c:'party',m:'map',j:'log',escape:'menu',v:'speed',z:'zoom',tab:'menu'}[k];
     if(tool){this.tool(tool);return true}

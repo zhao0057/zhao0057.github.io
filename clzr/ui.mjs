@@ -1,3 +1,4 @@
+import {talkName} from './residents.mjs';
 import {esc,portrait,portraitFrame,icon,wait,now} from './view.mjs';
 import {clamp,heroFace,SAVEKEY,validate} from './game.mjs';
 export const $=id=>document.getElementById(id);
@@ -85,12 +86,14 @@ export class UI{
       else if(e.target.classList.contains('dim')&&this.panel?.escape!==false)this.panel?.act('back');
     });
   }
-  clearNotice(){clearTimeout(this.noticeId);$('notice').classList.remove('show')}
-  notice(msg,ms=1900){
+  clearNotice(){this.localNotice=false;clearTimeout(this.noticeId);$('notice').classList.remove('show')}
+  notice(msg,ms=1900,local=false){
+    this.localNotice=local;
     const n=$('notice');clearTimeout(this.noticeId);n.innerText=msg;
     n.classList.add('show');this.noticeId=setTimeout(()=>n.classList.remove('show'),ms);
   }
   show(html,act,{escape=true,key=null}={}){
+    if(this.localNotice)this.clearNotice();
     this.halt?.();this.panel={act,escape,key};this.modal.innerHTML=html;this.hud.hidden=true;this.guide.hidden=true;
   }
   hide(){
@@ -108,6 +111,38 @@ export class UI{
       {key:k=>{if(k==='n'||k==='N'||k==='y'||k==='Y'){this.panel.act(k.toLowerCase()==='y'?'yes':'back');return true}}});
     return out==='yes';
   }
+  // A negative story branch may cost a life or a companion. Only an explicit
+  // selection may answer. Dismissing a dialog is not a negative answer.
+  storyChoice({question,accept,reject}){
+    return new Promise(resolve=>{
+      const choose=()=>{
+        const recap=this.history?.length?button('recap','回看对话','minor'):'';
+        const html='<h2>'+esc(question)+'</h2><div class="row answers">'+
+          button('back',esc(reject))+button('yes',esc(accept),'strong')+'</div>'+recap;
+        this.show(wrap(html,'confirm branch'),k=>{
+          if(k==='recap')return this.recap(choose);
+          if(k!=='back'&&k!=='yes')return;
+          this.hide();resolve(k==='yes');
+        },{escape:false,key:(k,e)=>{
+          const answer=(which)=>{if(!e.repeat)this.panel.act(which);return true};
+          if(k==='n'||k==='N')return answer('back');
+          if(k==='y'||k==='Y')return answer('yes');
+          if(recap&&k.toLowerCase()==='r')return answer('recap');
+          if(['ArrowLeft','ArrowUp','ArrowRight','ArrowDown'].includes(k)){
+            const yes=k==='ArrowRight'||k==='ArrowDown';
+            this.modal.querySelector(yes?'[data-act=yes]':'[data-act=back]').focus();
+            return true;
+          }
+          if((k===' '||k==='Enter')&&!this.modal.contains(document.activeElement)){
+            // A fast double advance must not choose a story branch.
+            this.modal.querySelector('[data-act=yes]').focus();return true;
+          }
+          return k==='Escape';
+        }});
+      };
+      choose();
+    });
+  }
   async page(html,extra){
     return new Promise(resolve=>{
       const done=(sel='next')=>{if(this.next!==done)return;this.next=null;this.play.replaceChildren();resolve(sel)};
@@ -121,16 +156,40 @@ export class UI{
   async note(text,item=-1){
     await this.page('<div class="dim message"><div class="panel row">'+(item>=0?icon(this.view.atlas,item):'')+'<strong>'+esc(text)+'</strong><span class="continue">⌄</span></div></div>');
   }
+  // Keep a few decoded speakers ready as the player approaches. Attach
+  // the decoded node itself. Paging must never wait on a slow image fetch.
+  speechArt(id){
+    const pool=this.speechPics??=new Map();
+    if(pool.has(id))return pool.get(id);
+    const img=new Image(),zoom=portraitFrame(id);
+    img.alt='';img.draggable=false;
+    if(zoom){img.className='guest';img.style.height=zoom+'%'}
+    const rec={img,loaded:false};
+    rec.ready=new Promise(resolve=>{
+      img.onload=async()=>{
+        try{await img.decode()}catch{}
+        rec.loaded=img.naturalWidth>0;
+        if(!rec.loaded&&pool.get(id)===rec)pool.delete(id);
+        resolve(rec.loaded);
+      };
+      img.onerror=()=>{if(pool.get(id)===rec)pool.delete(id);resolve(false)};
+      img.src=portrait(id);
+    });
+    if(pool.size>=12)pool.delete([...pool.keys()].find(k=>k!==0));
+    pool.set(id,rec);
+    return rec;
+  }
   async talk(e){
     const g=this.g,face=g.speaker(e.face),hero=heroFace(face),story=e.side===2,reverse=e.side===1||e.side===4;
     const portraitId=g.db.faces[face]??0;
-    const who=story?'':esc(g.who(face));
+    const speaker=story?'':talkName(g,g.sc,face,e.text),who=esc(speaker);
     this.view.talk=true;this.view.dirty=true;
     const open=e.code===691,canSkip=open||this.repeated;
     const tools=(this.history.length>1?button('recap','回看','minor'):'')+(canSkip?button('skip','略过','minor'):'');
     const box='<div class="talkpad"><div class="panel dialogue '+(story?'narrate':reverse?'reverse':'')+'">'+
-      (story?'':pic(portraitId))+'<section class="speech"><div class="row spread"><h3>'+who+'</h3><div class="row">'+tools+'</div></div><p></p></section><span class="continue">⌄</span></div></div>';
-    let chars=Array.from(e.text);
+      (story?'':'<figure class="portrait"><span class="signature" aria-hidden="true">'+esc(Array.from(speaker)[0]??'')+'</span></figure>')+'<section class="speech"><div class="row spread"><h3>'+who+'</h3><div class="row">'+tools+'</div></div><p></p></section><span class="continue">⌄</span></div></div>';
+    const chars=Array.from(e.text);
+    let from=0;
     do{
       const promise=this.page(box,(k,done)=>{
         if(k==='recap')this.recap();
@@ -140,21 +199,36 @@ export class UI{
           });
         }
       });
+      if(!story){
+        const slot=this.play.querySelector('figure'),art=this.speechArt(portraitId);
+        if(art.loaded)slot.replaceChildren(art.img);
+        else art.ready.then(ok=>{if(ok&&slot.isConnected)slot.replaceChildren(art.img)});
+      }
       const p=this.play.querySelector('p');p.style.fontSize=['.98em','1.12em','1.26em'][this.opt.text];
-      const height=p.parentElement.clientHeight-p.previousElementSibling.offsetHeight;
-      let lo=1,hi=chars.length;
-      while(lo<hi){const mid=Math.ceil((lo+hi)/2);p.textContent=chars.slice(0,mid).join('');
-        if(p.scrollHeight<=height+1)lo=mid;else hi=mid-1;
-      }
-      if(lo<chars.length){
-        while(lo>1&&(/[。！？，、：…；”》）]/.test(chars[lo])||/[“《（]/.test(chars[lo-1])))lo--;
-      }
-      p.textContent=chars.splice(0,lo).join('');await promise;
-    }while(chars.length&&!this.skip);
+      // Commit only what actually fitted on screen when advancing. Reflowing
+      // mid-sentence must neither consume hidden words nor duplicate earlier pages.
+      let end=from;
+      const fit=()=>{
+        if(!p.isConnected)return;
+        const space=p.parentElement.clientHeight-p.previousElementSibling.offsetHeight;
+        let lo=Math.min(from+1,chars.length),hi=chars.length;
+        while(lo<hi){
+          const mid=Math.ceil((lo+hi)/2);p.textContent=chars.slice(from,mid).join('');
+          if(p.scrollHeight<=space+1)lo=mid;else hi=mid-1;
+        }
+        if(lo<chars.length)while(lo>from+1&&(/[。！？，、：…；”》）]/.test(chars[lo])||/[“《（]/.test(chars[lo-1])))lo--;
+        end=lo;p.textContent=chars.slice(from,end).join('');
+      };
+      this.fitDialogue=fit;fit();
+      const observer=typeof ResizeObserver!=='undefined'?new ResizeObserver(fit):null;
+      observer?.observe(p.parentElement);
+      try{await promise}finally{observer?.disconnect();if(this.fitDialogue===fit)this.fitDialogue=null}
+      from=end;
+    }while(from<chars.length&&!this.skip);
   }
-  recap(){
-    const lines=this.history.map(t=>'<div><b>'+esc(t.side===2?'':this.g.who(t.face))+'</b><p>'+esc(t.text)+'</p></div>').join('');
-    this.show(wrap(head('方才交谈')+'<div class="scroll recall">'+lines+'</div>','recap'),()=>this.hide());
+  recap(back=()=>this.hide()){
+    const lines=this.history.map(t=>'<div><b>'+esc(t.side===2?'':talkName(this.g,this.g.sc,t.face,t.text))+'</b><p>'+esc(t.text)+'</p></div>').join('');
+    this.show(wrap(head('方才交谈')+'<div class="scroll recall">'+lines+'</div>','recap'),back,{key:k=>{if(k.toLowerCase()==='r'){back();return true}}});
     const body=this.modal.querySelector('.recall');body.scrollTop=body.scrollHeight;
   }
 }

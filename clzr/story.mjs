@@ -1,4 +1,5 @@
 // Branch offsets are relative to the next 16-bit instruction, not event numbers.
+import {enlistHuo} from './muster.mjs';
 import {promptFor} from './choice.mjs';
 import {clamp,dirOf} from './game.mjs';
 export async function run(g,code,id,used,emit,{random=Math.random,trace}={}){
@@ -7,7 +8,13 @@ export async function run(g,code,id,used,emit,{random=Math.random,trace}={}){
   if(!row)throw Error('事件不存在 · '+code);
   const here=i=>i===-2?sc:i;
   const send=(type,args={})=>emit({type,code,id,...args});
-  const give=async(i,n,show)=>{const change=g.give(i,n);if(show&&change)await send('item',{i,n:change})};
+  const give=async(i,n,show)=>{
+    if(n>0&&i>=144&&i<=157){
+      if(g.count(i)>0||g.bookReturned(i))return;
+      n=1;
+    }
+    const change=g.give(i,n);if(show&&change)await send('item',{i,n:change});
+  };
   const line=(n,face,side)=>send('talk',{n,face,side,text:db.talk[n]});
   let pc=0,budget=row.length+512,end='ok',faded=false;
   loop:while(pc<row.length){
@@ -44,7 +51,11 @@ export async function run(g,code,id,used,emit,{random=Math.random,trace}={}){
       case 15:end='loss';break loop;
       case 16:branch(s.party.includes(a));break;
       case 17:g.setTile(here(a),b,c,d,e);break;
-      case 18:case 43:branch(g.count(a)>0);break;
+      case 18:branch(g.count(a)>0);break;
+      case 43:{
+        const pedestal=sc===25&&code>=929&&code<=942;
+        branch(pedestal?!g.bookReturned(a):g.count(a)>0);break;
+      }
       case 19:s.x=a;s.y=b;await send('locate',{x:a,y:b});break;
       case 20:branch(s.party.length>=6);break;
       case 21:if(a>0)s.party=s.party.filter(i=>i!==a);break;
@@ -88,7 +99,12 @@ export async function run(g,code,id,used,emit,{random=Math.random,trace}={}){
       case 42:branch(s.party.some(i=>g.role(i)[14]===1));break;
       case 50:branch(args.slice(0,5).every(i=>g.count(i)>0));break;
       case 52:await send('note',{text:'镜中所见 · 品德 '+g.hero[56]});break;
-      case 57:break; // The Windows player advances one word here.
+      // The stone door spans the centre and two jambs. The HD centre
+      // sheet already contains the complete arch. Only animate it here.
+      // The following original op 3 sets passability and all event flags.
+      case 57:
+        if(g.event(3)?.[5]===7748)await send('act',{actors:[[3,7748,7804]],stoneGate:true});
+        break;
       case 60:branch(g.event(b,here(a))?.[5]===c);break;
       case 62:s.completed=true;end='ending';break loop;
       case 64:{
@@ -105,6 +121,9 @@ export async function run(g,code,id,used,emit,{random=Math.random,trace}={}){
       default:throw Error('未实现的事件指令 '+op+' · '+code+' / '+start);
     }
   }
+  // Accepting on the first visit takes the same path as 590 but omits
+  // its island assignment in the MOD. Both successful branches say 2570.
+  if(code===589&&sc===60&&lines.includes(133)&&row[134]===2570)enlistHuo(g);
   g.remember(code,sc,lines);
   if(faded&&end==='ok')await send('fade',{out:false});
   return end;

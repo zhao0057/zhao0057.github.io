@@ -1,5 +1,6 @@
 // 苍龙逐日 · persistent game model. Numeric fields are the supplied MOD's 16 bit tables.
 import {pathTo} from './path.mjs';
+import {repairMuster,reserveSlot} from './muster.mjs';
 export const DIR=[[0,-1],[1,0],[-1,0],[0,1]];
 export const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
 export const manhattan=(p,q)=>Math.abs(p.x-q.x)+Math.abs(p.y-q.y);
@@ -25,13 +26,24 @@ export function validate(db,s){
   valid(typeof s.completed==='boolean'&&int(s.last,0,db.scene.length-1));
   valid(s.saved==null||Number.isFinite(s.saved)&&s.saved>0);
   valid(Array.isArray(s.party)&&s.party[0]===0&&s.party.length<=6&&new Set(s.party).size===s.party.length&&s.party.every(i=>int(i,0,db.role.length-1)));
-  valid(int(s.scene,-1,db.scene.length-1)&&int(s.x,0,s.scene<0?479:63)&&int(s.y,0,s.scene<0?479:63)&&int(s.wx,0,479)&&int(s.wy,0,479)&&int(s.dir,0,3));
+  valid(int(s.scene,-1,db.scene.length-1)&&int(s.dir,0,3));
+  const world=n=>int(n,1,478);
+  valid(world(s.wx)&&world(s.wy)&&(s.scene<0?world(s.x)&&world(s.y):int(s.x,0,63)&&int(s.y,0,63)),'存档位置超出地图边界');
   for(const key of ['delta','tiles','actors','bag']){
     const v=s[key];valid(v&&typeof v==='object'&&!Array.isArray(v));
     for(const [k,a]of Object.entries(v)){
       valid(k===String(Number(k))&&int(+k,0,{delta:21199,tiles:106*24576-1,actors:db.role.length-1,bag:db.item.length-1}[key]));
-      if(key==='delta'||key==='actors')valid(Array.isArray(a)&&a.length===(key==='delta'?11:91)&&a.every(n=>int(n,-32768,100000000)));
-      else valid(int(a,key==='bag'?0:-32768,100000000));
+      if(key==='actors'){
+        // The MOD stores accumulated experience in unsigned words. Leave
+        // room for legacy counters without accepting unlimited combat stats.
+        valid(Array.isArray(a)&&a.length===91&&a.every(v=>int(v,-32768,65535)));
+        valid(a[18]>0&&a[42]>=0&&[23,24,61].every(i=>a[i]===-1||db.item[a[i]]));
+        valid(a.slice(63,73).every(id=>id<=0||db.skill[id]));
+      }else if(key==='delta'){
+        valid(Array.isArray(a)&&a.length===11&&a.every(v=>int(v,-32768,32767)));
+        valid(a.slice(2,5).every(id=>id<=0||db.events[id]?.length),'存档引用的剧情不存在');
+        valid(int(a[9],-1,63)&&int(a[10],-1,63),'场景事件位置无效');
+      }else valid(int(a,key==='bag'?0:-32768,32767));
     }
   }
   valid(s.actors[0]&&s.actors[0][18]>0&&s.actors[0][42]>0);
@@ -42,8 +54,8 @@ export function validate(db,s){
   }
   for(const k of ['seen','opened'])valid(Array.isArray(s[k])&&s[k].every(id=>int(id,0,db.scene.length-1)));
   valid(Array.isArray(s.shop)&&s.shop.length===db.shop.length&&s.shop.every(a=>Array.isArray(a)&&a.length===5&&a.every(v=>int(v,0,10000))));
-  valid(Array.isArray(s.journal)&&s.journal.every(e=>Array.isArray(e)&&int(e[0],0,db.events.length-1)&&int(e[1],-1,db.scene.length-1)&&Array.isArray(e[2])&&e[2].every(p=>int(p,0,db.events[e[0]].length-1)&&db.events[e[0]][p]===1)));
-  valid(Number.isFinite(s.elapsed)&&s.elapsed>=0&&Number.isFinite(s.won)&&Number.isFinite(s.started));return s;
+  valid(Array.isArray(s.journal)&&s.journal.every(e=>Array.isArray(e)&&int(e[0],0,db.events.length-1)&&int(e[1],-1,db.scene.length-1)&&Array.isArray(e[2])&&e[2].every(p=>int(p,0,db.events[e[0]].length-1)&&db.events[e[0]][p]===1&&typeof db.talk[db.events[e[0]][p+1]]==='string')));
+  valid(Number.isFinite(s.elapsed)&&s.elapsed>=0&&int(s.won,0,Number.MAX_SAFE_INTEGER)&&Number.isFinite(s.started));return s;
 }
 // Unsigned exp, actual equipment slots and carried stock are kept separately from shared possessions.
 export class Game {
@@ -59,7 +71,12 @@ export class Game {
       const ax=this.world[3][k]||x,ay=this.world[4][k]||y;
       this.symbols.set(ax+ay*480,i);
     }
+    this.repairCliff();
+    this.repairSpiderDen();
+    this.repairStoryEntrances();
     this.evtMap=new Map();this.reindex();
+    repairMuster(this);
+    this.repairBooks();
   }
   get sc(){return this.s.scene}
   get size(){return this.sc<0?480:64}
@@ -97,21 +114,149 @@ export class Game {
     }
     return v-old;
   }
+  // Two branches write a live step trigger with an all-zero location.
+  // The original map still addresses it by the slot number in layer 3.
+  // Reuse just those marked squares. A cleared or completed event stays gone.
+  storyEntrance(sc,id,d){
+    if(!(sc===24&&id===0&&d[4]===33||sc===38&&id===1&&d[4]===243))return d;
+    if(d.some((v,i)=>i!==4&&v!==0))return d;
+    const [x,y]=this.baseEvent(sc,id).slice(9);
+    if(this.bin[sc*24576+3*4096+y*64+x]!==id)return d;
+    return [...d.slice(0,9),x,y];
+  }
+  repairStoryEntrances(){
+    for(const [sc,id] of [[24,0],[38,1]]){
+      const key=sc*200+id,d=this.s.delta[key];
+      if(!d)continue;
+      const fixed=this.storyEntrance(sc,id,d);
+      if(fixed!==d)this.s={...this.s,delta:{...this.s.delta,[key]:fixed}};
+    }
+  }
+  repairCliff(){
+    // An older release ran the Golden Snake Cave burial against Blackwood
+    // coordinates if Wen Qingqing talked to a particular disciple. Repair
+    // only its exact paired tomb tiles with proof of the Ren Woxing stage.
+    const d=this.s.delta,k=26*200;
+    if(d[k+1]?.[2]!==319||d[k+1][5]!==6700||d[k+9]?.[2]!==319||d[k+9][5]!==6696||
+       d[k+94]?.[2]!==896||d[k+94][5]!==7218)return;
+    if(!this.s.journal.some(([event,scene])=>event===318&&scene===26))return;
+    const corrected={...d};
+    const restore=(id,sprite)=>{
+      const a=[...this.baseEvent(26,id)];
+      a.splice(0,8,1,0,895,0,0,sprite,sprite,sprite);
+      corrected[k+id]=a;
+    };
+    restore(1,5908);
+    if(d[k]?.[2]===320||d[k]?.[5]===4736)restore(0,5910);
+    if(d[k+7]?.[2]===321&&d[k+7][5]===5288)delete corrected[k+7];
+    delete corrected[k+9];
+    this.s={...this.s,delta:corrected};
+  }
+  bookReturned(i){
+    return i>=144&&i<=157&&this.event(79+i-144,25)?.[5]===4664;
+  }
+  repairSpiderDen(){
+    // Older builds could create a solid, opened chest under the player
+    // by stepping onto one of the spider triggers. Keep the inventory.
+    const key=10*200+28,d=this.s.delta[key];
+    if(d?.[0]!==1||d[5]!==3500||d[9]!==19||d[10]!==22||this.baseEvent(10,28)[4]!==222)return;
+    const delta={...this.s.delta};
+    if(this.event(27,10)[4]===222)delete delta[key];
+    else delta[key]=[0,0,0,0,0,0,0,0,0,19,22];
+    this.s={...this.s,delta};
+  }
+  repairBooks(){
+    // A duplicate in an older save could leave the two original barriers
+    // standing after all fourteen pedestals had accepted their books.
+    const scene=25;
+    const barriers=[75,76].filter(id=>{
+      const base=this.baseEvent(scene,id),current=this.event(id,scene);
+      return base[5]===3684&&base.every((field,index)=>current[index]===field);
+    });
+    if(!barriers.length)return;
+    for(let item=144;item<=157;item++)if(!this.bookReturned(item))return;
+    this.s={...this.s,delta:{...this.s.delta}};
+    for(const id of barriers)this.setEvent(scene,id,Array(11).fill(0));
+  }
   baseEvent(sc,id){
-    const p=this.db.offset[1]+(sc*200+id)*11;return this.bin.subarray(p,p+11);
+    const p=this.db.offset[1]+(sc*200+id)*11,d=this.bin.subarray(p,p+11);
+    // Outdoor informants and traders have a live script but no source
+    // picture. A restored actor needs a solid cell as well. In scene 24
+    // script 5 later reuses this slot for Miao Renfeng.
+    if(d[0]===0&&((sc===3&&id===13&&d[2]===663&&d[5]===-1&&d[9]===15&&d[10]===34)||
+       ((sc===24||sc===102)&&id===1&&d[2]===31&&d[5]===0&&d[9]===34&&d[10]===31))){
+      const npc=d.slice();npc[0]=1;return npc;
+    }
+    // Unlike the matching sockets in 5 and 85, map 226 points to a
+    // copy of script 18 in the talk column. Its first opcode needs an item.
+    if(sc===84&&id===8&&d[2]===18&&d[3]===0&&d[9]===20&&d[10]===21){
+      const socket=d.slice();socket[2]=0;socket[3]=18;return socket;
+    }
+    // 223 introduces Xiao Longnu beside Zhou Botong and removes both.
+    // The dormant 372 requires the wine in Longmen, not this actor.
+    if(sc===10&&id===0&&d[2]===372&&d[5]===6068&&d[9]===14&&d[10]===28){
+      const spectator=d.slice();spectator[2]=0;return spectator;
+    }
+    // 222 clears this whole spider pack, including 27..31. Only this
+    // one step had the opened-chest effect of Lingxiao (97:1) attached.
+    if(sc===10&&id===28&&d[4]===378&&d[5]===-1&&d[9]===19&&d[10]===22){
+      const ambush=d.slice();ambush[4]=222;return ambush;
+    }
+    // Slot 11 completes the row of disciples 6–11. Source action 318
+    // belongs exclusively to cave slot 46:1 installed by 316 or 317.
+    if(sc===26&&id===11&&d[2]===318&&d[5]===5890){
+      if(!this.cliffDisciple){this.cliffDisciple=d.slice();this.cliffDisciple[2]=889}
+      return this.cliffDisciple;
+    }
+    return d;
   }
   event(id,sc=this.sc){
     if(sc<0||id==null||id<0||id>=200)return null;
-    return this.s.delta[sc*200+id]||this.baseEvent(sc,id);
+    const d=this.s.delta[sc*200+id]||this.baseEvent(sc,id);
+    // 63 changes the centre of Hong's throne to 88 but leaves the
+    // two sleeves on the old encounter. All three cells are one NPC.
+    if(sc===71&&(id===2||id===4)&&d[2]===65&&d[5]===(id===2?6790:6794)){
+      const host=this.s.delta[sc*200+3];
+      if(host?.[2]===88&&host[5]===6792){
+        const side=d.slice();side[2]=88;side[3]=host[3];return side;
+      }
+    }
+    return d;
+  }
+  placed(id,d=this.event(id)){
+    if(!d||d[9]<0||d[10]<0||d[9]>=64||d[10]>=64)return false;
+    // 227 stages two additional disciples. Both endings dismiss 23 and
+    // the rest of the troupe but leave the silent, walk-through 22.
+    // Test the paired pose so the disciple is still present during 227.
+    if(this.sc===19&&id===22&&d[5]===6108&&!d[2]&&!d[3]&&!d[4]&&this.event(23)?.[5]!==6112)return false;
+    // Manor desks have a second talk/offer cell one tile behind them.
+    // 790 and 802 move the hosts but leave those cells in the source.
+    if(this.sc===55){
+      if(id===7&&d[2]===789&&d[5]<=0){
+        // 801 seats him again with line 797. Never re-open his first
+        // challenge and loot from the obsolete tile behind the desk.
+        const host=this.event(6);
+        if(!(host?.[5]>0&&host[2]===d[2]&&host[3]===d[3]))return false;
+      }
+      if(id===15&&[793,795].includes(d[2])&&d[5]<=0&&this.event(13)?.[5]<=0)return false;
+    }
+    // Two legacy, invisible copies of Hu Fei point at his conversation and
+    // leave/rejoin actions. The actual actors are 0:4 and 70:5. Do not let
+    // an empty floor tile recruit a companion or skip his story.
+    return !((this.sc===70&&id===59&&d[2]===101||this.sc===0&&id===0&&d[2]===1)
+      &&d[5]===0&&d[6]===0&&d[7]===0&&d[3]<=0&&d[4]<=0);
   }
   setEvent(sc,id,patch){
+    const spare=reserveSlot(sc,id,patch);
+    if(spare){id=spare.id;patch=spare.patch}
     const old=this.event(id,sc);if(!old)return;
-    const d=Array.from(old,(v,i)=>patch[i]==null||patch[i]===-2?v:patch[i]);
+    const d=this.storyEntrance(sc,id,Array.from(old,(v,i)=>patch[i]==null||patch[i]===-2?v:patch[i]));
     this.s.delta[sc*200+id]=d;
     if(sc===this.sc){
       const prev=old[10]*64+old[9],next=d[10]*64+d[9];
-      if(prev!==next&&this.evtMap.get(prev)===id)this.evtMap.delete(prev);
-      if(next)this.evtMap.set(next,id);
+      if((prev!==next||!this.placed(id,d))&&this.evtMap.get(prev)===id)this.evtMap.delete(prev);
+      if(next&&this.placed(id,d))this.evtMap.set(next,id);
+      if(sc===55&&(id===6||id===13)||sc===19&&id===23)this.reindex();
     }
     this.revision++;
   }
@@ -120,13 +265,13 @@ export class Game {
     const v=this.sc*24576+3*4096;
     for(let k=0;k<4096;k++){
       const id=this.s.tiles[v+k]??this.bin[v+k];
-      if(id>=0&&id<200&&!this.s.delta[this.sc*200+id])this.evtMap.set(k,id);
+      if(id>=0&&id<200&&!this.s.delta[this.sc*200+id]&&this.placed(id))this.evtMap.set(k,id);
     }
     for(let i=0;i<200;i++){
-      const d=this.event(i),k=d[10]*64+d[9];if(k>0&&this.s.delta[this.sc*200+i])this.evtMap.set(k,i);
+      const d=this.event(i),k=d[10]*64+d[9];if(k>0&&this.s.delta[this.sc*200+i]&&this.placed(i,d))this.evtMap.set(k,i);
     }
   }
-  idAt(x,y){return this.evtMap.get(y*64+x)??-1}
+  idAt(x,y){return x<0||y<0||x>=64||y>=64?-1:(this.evtMap.get(y*64+x)??-1)}
   at(x,y){return this.event(this.idAt(x,y))}
   layer(l,x,y,sc=this.sc){
     const k=y*64+x+4096*l+24576*sc;return this.s.tiles[k]??this.bin[k];
@@ -150,6 +295,28 @@ export class Game {
     if(x<0||y<0||x>=64||y>=64||this.layer(1,x,y)!==0)return false;
     const g=this.layer(0,x,y);if(g>=358&&g<=362||g===522||g===1022||g>=1324&&g<=1330||g===1348)return false;
     return this.at(x,y)?.[0]!==1;
+  }
+  // A JSON file can have a valid layout but still place the player inside
+  // a solid mass. Preserve original scripted cells, usable objects and exits.
+  checkPosition(){
+    if(this.s.completed)return;
+    // Saves before 0.9.1 can be right on a restored actor. Face the
+    // same person from an adjacent empty cell without firing events.
+    const p=this.s,npc=this.sc<0?null:this.at(p.x,p.y);
+    if(npc?.[0]===1&&npc[5]<=0&&(this.sc===3&&npc[2]===663||
+       (this.sc===24||this.sc===102)&&npc[2]===31)){
+      for(const dir of [0,2,1,3]){
+        const [dx,dy]=DIR[dir],x=p.x-dx,y=p.y-dy;
+        if(this.pass(x,y)&&this.idAt(x,y)<0){Object.assign(p,{x,y,dir});break}
+      }
+    }
+    const {x,y}=this.s,near=this.near(x,y);
+    if(near.some(p=>this.pass(p.x,p.y)))return;
+    if(this.sc>=0){
+      if(this.ports().some(p=>p.x===x&&p.y===y))return;
+      if([this.s,...near].some(p=>this.at(p.x,p.y)?.slice(2,4).some(id=>id>0&&this.db.events[id]?.length)))return;
+    }
+    throw Error('存档中的位置无法离开，请选择其他存档。');
   }
   ports(sc=this.sc){
     if(sc<0)return [];

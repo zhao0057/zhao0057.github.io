@@ -8,7 +8,7 @@ export const headings={arrowup:'up',w:'up',arrowdown:'down',s:'down',arrowleft:'
 export function stepRule(g,dir,p=g.s){
   const face=directions[dir], [dx,dy]=DIR[face];
   const to={x:p.x+dx,y:p.y+dy};
-  if(g.sc<0){
+  if(g.sc<0&&to.x>=0&&to.y>=0&&to.x<480&&to.y<480){
     const enter=g.gates.get(to.y*480+to.x);
     if(enter!=null)return {to,face,enter};
   }

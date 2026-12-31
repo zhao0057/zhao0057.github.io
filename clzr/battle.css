@@ -6,72 +6,155 @@
 .warfoot{margin-top:1rem;justify-content:flex-end}
 .warfoot.spread{justify-content:space-between}
 .warfoot .strong{min-width:6.6rem}
-.wartop,.warcmd,.warbase,.attackname,.inspect{position:absolute}
+.wartop,.warcmd,.warbase,.attackname,.inspect,.radar{position:absolute}
 #play .wartop,#play .attackname,#play .inspect{pointer-events:none}
-.wartop{left:0;top:1.05rem;display:flex;gap:1.3rem;padding:.6rem 2rem .6rem 1.45rem;align-items:center;background:linear-gradient(90deg,#101e1df5,#11241fe0 75%,transparent)}
-.round{display:flex;flex-direction:column;gap:.18rem;padding-left:.76rem;border-left:4px solid #ea7945;min-width:7.8rem}
-.round b{font-size:1.32rem;color:#ffe1a1}
-.round span{font-size:.83rem;color:#ebdcbc}
-.turnpics{display:flex;align-items:center;gap:.38rem}
-.turnpic .portrait{border-radius:50%;border:2px solid #81d6b8;box-shadow:0 1px 4px #121b1acc;width:2.3rem;height:2.3rem}
-.turnpic.red .portrait{border-color:#e58561}
-.warcmd{top:1.22rem;right:1.33rem;gap:.38rem}
-.warcmd .btn{color:#f5e2b7;min-width:2.62rem;border-radius:2rem;padding:.4rem .8rem;background:#122927ec;height:2.6rem;box-shadow:0 2px 7px #141d2566}
-.warcmd .btn.on{background:#f1ce86;color:#2b231b}
-.warbase{bottom:.96rem;left:50%;transform:translateX(-50%);width:min(96vw,62rem);display:flex;align-items:stretch;background:linear-gradient(110deg,#102522f7,#0f211ff7 75%,#132a27f7);padding:.78rem 1.05rem;border:1px solid #bfa066;outline:2px solid #16221ec9;box-shadow:0 5px 14px #0b242455,inset 0 0 0 .17rem #142323,inset 0 0 0 .21rem #b393565e}
-.warperson{width:17.7rem;gap:1rem;padding-right:1.2rem}
-.warperson .portrait{width:5.3rem;height:5.3rem}
-.warperson strong{font-size:1.13rem;line-height:1.5;color:#ffda95}
-.warperson .muted{font-size:.81rem}
-.vitaltext{display:block;font-size:.83rem;line-height:1.58;margin-top:.12rem;color:#f5e8ce}
-.orders{min-width:0;flex:1;display:flex;flex-direction:column;justify-content:space-evenly;padding-left:1rem;border-left:1px solid #b093614d;gap:.38rem}
-.prompts{color:#edd7ae;font-size:.91rem}
-.prompts strong{color:#f5d195}
-.acts{gap:.41rem}
-.acts button{padding:.34rem .7rem;min-height:1.9rem;font-size:.94rem}
+.wartop,.warcmd,.warbase,.inspect{font-family:"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif}
+.wartop{left:16px;top:14px;display:flex;gap:20px;align-items:center;padding:7px 16px 7px 11px;
+  background:linear-gradient(90deg,#12221ff7,#12221fdb 84%,#12221f00);border-left:2px solid #d59862}
+.round{display:grid;gap:3px;white-space:nowrap}
+.round b{font-family:var(--font);font-size:23px;color:#ffe3a8}
+.round span{display:flex;align-items:center;gap:6px;font-size:12px;color:#eddfc7}
+.team{display:inline-block;width:7px;height:7px;margin-left:5px;transform:rotate(45deg)}
+.team:first-child{margin-left:0}.team.ally{background:#84e1bd}.team.foe{background:#f09879}
+.turnpics{display:flex;align-items:center;gap:6px}
+.turnpic .portrait{border-radius:50%;border:1px solid #69bda4;box-shadow:0 2px 5px #07151099;width:36px;height:36px}
+.turnpic.red .portrait{border-color:#e59272}
+.warcmd{top:15px;right:16px;gap:5px}
+.warcmd .btn{color:#fae8c7;min-width:43px;min-height:42px;border-radius:5px;padding:5px 9px;font-size:14px;
+  background:#122924ef;border-color:#a3885d;box-shadow:0 2px 5px #07151088}
+.warcmd .btn.on{background:#f1ce86;color:#29221a}
+.warbase{bottom:14px;left:50%;transform:translateX(-50%);width:min(calc(100% - 24px),1110px);display:flex;align-items:stretch;gap:14px;
+  background:linear-gradient(115deg,#172f2afc,#10231ffb 58%,#142b25fb);padding:12px 14px;border:1px solid #b69865;
+  border-radius:6px;box-shadow:0 5px 25px #06120ba3,inset 0 0 0 2px #12201a}
+.warperson{width:clamp(185px,22vw,262px);gap:11px;flex:none}
+.warperson .portrait{width:70px;height:70px}
+.warname{gap:4px}
+.warperson strong{font:700 21px/1.3 var(--font);color:#ffdc9e;overflow-wrap:anywhere}
+.warperson .muted{font-size:12px;white-space:nowrap}
+.warvitals{display:grid;gap:4px;margin-top:4px}
+.warvitals .bar{margin:2px 0 0;height:4px}
+.vitaltext{display:block;font-size:12px;line-height:1.3;color:#f5e8ce;white-space:nowrap;font-variant-numeric:tabular-nums}
+.orders{min-width:0;flex:1;display:flex;flex-direction:column;justify-content:center;
+  padding-left:14px;border-left:1px solid #b79a6b4d;gap:6px}
+.prompts{min-height:22px;gap:8px;font-size:13px;color:#dddfc5}
+.warhint{min-width:0;display:flex;align-items:baseline;gap:7px;flex:1}
+.warhint strong{font-size:16px;white-space:nowrap;color:#ffe0a3}
+.warhint span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.steps{white-space:nowrap;color:#9be3ca;font-size:13px}
+.acts{gap:5px}
+.acts .btn{padding:5px 10px;min-height:34px;font-size:13px;white-space:nowrap}
 .acts button:last-child{margin-left:auto}
-.artsrow{display:flex;gap:.36rem;scrollbar-width:thin;overflow-x:auto;touch-action:pan-x;min-height:2.89rem;max-width:100%}
-.artbtn{display:flex;flex-direction:column;gap:.12rem;text-align:left;align-items:flex-start;flex:none;padding:.28rem .55rem;white-space:nowrap;background:#243f38;border-color:#5a7665;min-width:7.25rem}
-.artbtn small{font-size:.71rem;color:#dcdfc3}.artbtn.ready{background:linear-gradient(115deg,#633217,#6a4022);border-color:#d1a764}
-.warbase kbd{font:normal .72rem "Segoe UI",sans-serif;color:#ffdf99;opacity:.83}
-.warbase.watching{width:min(92vw,27rem)}.warbase.watching .portrait{width:4.45rem;height:4.45rem}
-.inspect{background:#091b19e8;border:1px solid #aa8557;color:#ffecbd;border-radius:2px;font-size:.9rem;padding:.45em .85em}
-.attackname{top:13.5%;left:50%;transform:translateX(-50%);color:#ffe7b4;text-shadow:0 2px 2px #351a14;letter-spacing:.14em;font-size:1.47rem;background:linear-gradient(90deg,transparent,#4c281cdd 22%,#562a1cdd 78%,transparent);padding:.34rem 3.1rem}
+.warattack [data-act=cancel]{margin-left:auto}
+.acts.warattack [data-act=confirm]{margin-left:0;min-width:82px}
+.wardirs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.artsrow{display:grid;grid-template-columns:repeat(var(--count),minmax(0,1fr));gap:5px;min-height:46px;
+  min-width:0;touch-action:pan-y;overscroll-behavior:contain}
+.artsrow .artbtn{position:relative;min-width:0;display:flex;flex-direction:column;gap:3px;text-align:left;align-items:stretch;
+  padding:5px 8px;background:#253d34;border-color:#628174;border-radius:4px;overflow:hidden;white-space:nowrap}
+.artbtn.ready{background:linear-gradient(115deg,#573924,#67462b);border-color:#c39d65}
+.artsrow .artbtn small,.artsrow .skillname{max-width:100%;text-overflow:ellipsis;overflow:hidden}
+.skillname{font-size:14px;font-weight:650}
+.artsrow .artbtn small{font-size:11px;display:flex;width:100%;gap:4px;justify-content:space-between;color:#e3dbc0}
+.artbtn small b{font-weight:normal;color:#b8e2d5}.artbtn.weaker small b{color:#ffd19b}
+.artsrow .artbtn.recent::after{content:"";position:absolute;right:0;top:0;border:5px solid transparent;border-top-color:#edce8e;border-right-color:#edce8e}
+.warbase kbd{font:normal 11px/1 "Segoe UI",sans-serif;color:#f3dca6}
+.skillname kbd{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-right:2px;
+  border:1px solid #beab7a80;border-radius:3px;background:#14261d8c}
+.artpages{gap:5px;flex:none;font-size:12px;white-space:nowrap;color:#dedabf}
+.artpages .btn{font-size:20px;min-width:30px;min-height:28px;padding:0;background:#263e34}
+.warbase.watching{width:min(calc(100% - 24px),444px)}
+.warbase.watching .portrait{width:54px;height:54px}
+.inspect{background:#112521f5;border:1px solid #91c5a9;border-left:3px solid #91c5a9;color:#fff0d2;border-radius:4px;
+  font-size:12px;padding:7px 9px;max-width:calc(100vw - 16px);white-space:nowrap;box-shadow:0 3px 12px #0a16128c}
+.inspect[data-side=foe]{border-color:#e39777}
+.attackname{top:13.5%;left:50%;transform:translateX(-50%);color:#ffe7b4;text-shadow:0 2px 2px #351a14;letter-spacing:.14em;
+  font-size:1.47rem;background:linear-gradient(90deg,transparent,#4c281cdd 22%,#562a1cdd 78%,transparent);padding:.34rem 3.1rem;white-space:nowrap}
+.radar{left:16px;top:81px;width:clamp(104px,11vw,164px);aspect-ratio:1.54;
+  background:#0d2525e3;outline:1px solid #d8bc7696;outline-offset:-3px;border:1px solid #15221d;border-radius:4px;
+  touch-action:none;cursor:grab;box-shadow:0 2px 9px #0819174a}
+.radar:active{cursor:grabbing}
 .unitrow,.reward{border-bottom:1px solid #cda36944;padding:.7rem .46rem;gap:.9rem}
 .unitrow .portrait,.reward .portrait{width:3rem;height:3rem}
 .reward p,.unitrow .muted{margin-top:.36rem;font-size:.88rem;line-height:1.44}
-@media(max-height:680px){
-.warbase{bottom:.55rem;padding:.56rem .85rem}.acts button{min-height:1.6rem;padding:.22rem .7rem}.artbtn{padding:.15rem .45rem}.artsrow{min-height:2.6rem}
-.wartop{top:.3rem}.warcmd{top:.66rem}
+@media(max-width:830px), (max-height:530px){
+  .turnpics{display:none}
+  .wartop{left:9px;top:8px}.warcmd{top:8px;right:9px}
+  .warcmd .btn{min-height:39px}
+  .radar{left:9px;top:65px}
 }
-@media(max-width:830px){
-.turnpics{display:none}.warbase{width:97vw}.warperson{width:14.5rem;padding-right:.8rem}.warperson .portrait{width:3.6rem;height:3.6rem}
-.warcmd{right:.56rem}.warcmd .btn{height:2.2rem;min-width:2.2rem;font-size:.84rem;padding:.3rem .58rem}
-.acts{flex-wrap:wrap}.acts button{padding:.26rem .6rem}.acts kbd{display:none}.orders{padding-left:.65rem}
+@media(max-height:530px){
+  .warbase{bottom:6px;gap:10px;padding:7px 10px}
+  .warperson{width:clamp(145px,24vw,205px);gap:8px}
+  .warperson .portrait,.warbase.watching .portrait{width:47px;height:47px}
+  .orders{padding-left:10px;gap:4px}
+  .prompts{min-height:21px}
+  .artsrow{min-height:37px}
+  .artsrow .artbtn{padding-block:3px;gap:1px}
+  .acts .btn{min-height:30px}
+  .radar{top:60px;width:88px}
 }
 @media(max-width:650px){
-.wartop{left:0;top:.57rem;padding:.3rem 0 .3rem .6rem}.warcmd{top:.8rem}.round{border:0;padding-left:0;min-width:7rem}
-.round b{font-size:1.05rem}.round span{font-size:.74rem}
-.warbase,.warbase.watching{bottom:.32rem;display:grid;gap:.47rem;padding:.68rem;width:96vw}
-.orders{padding:0;border-left:none}.warperson{width:100%;padding:0}.warperson .portrait,.warbase.watching .portrait{width:2.7rem;height:2.7rem}
-.warperson .bar{display:none}.warperson .vitaltext{display:inline-block;margin-right:.74rem;font-size:.76rem}
-.warperson .row{line-height:1}.prompts{font-size:.78rem}.squads{grid-template-columns:1fr}.acts{gap:.29rem}.acts button{font-size:.88rem}
+  .wartop{padding:5px 7px 5px 8px}
+  .round b{font-size:18px}.round span{gap:4px;font-size:11px}
+  .team{width:6px;height:6px;margin-left:3px}
+  .warcmd .btn{min-width:38px;min-height:40px;padding-inline:6px;font-size:12px}
+  .warbase,.warbase.watching{bottom:6px;width:calc(100% - 12px);display:grid;gap:7px;padding:8px}
+  .warperson{width:100%;gap:9px}
+  .warperson .portrait,.warbase.watching .portrait{width:42px;height:42px}
+  .warperson strong{font-size:18px}
+  .warvitals{grid-template-columns:1fr 1fr;gap:8px}
+  .vitaltext{font-size:11px}
+  .orders{padding:0;border:none;gap:5px}
+  .prompts{font-size:12px;gap:6px}
+  .warhint strong{font-size:14px}
+  .warattack{flex-wrap:wrap}
+  .wardirs{width:100%}
+  .acts .btn{min-height:37px;padding-inline:8px}
+  .radar{width:90px;top:59px}
+  .acts kbd{display:none}
+  .squads{grid-template-columns:1fr}
 }
-.artbtn{min-width:6.25rem;padding-inline:.43rem}
-.artsrow:has(.artbtn:nth-child(5)){padding-bottom:3px}
-.artsrow:has(.artbtn:nth-child(5)) .artbtn{min-width:6.8rem}
-
-
-.artpages{margin-left:auto;margin-right:1rem;gap:.5rem;font-size:.79rem;white-space:nowrap;font-family:"Segoe UI",sans-serif}
-.artpages .btn{font-size:1.24rem;text-align:center;min-width:1.75rem;padding:0 .5rem;line-height:1.15;background:#273c33}
-.artsrow{display:grid;grid-template-columns:repeat(var(--count),minmax(0,1fr));overflow:hidden;touch-action:pan-y;overscroll-behavior:contain}
-.artsrow .artbtn{position:relative;min-width:0;padding-inline:.47rem;overflow:hidden;align-items:flex-start}
-.artsrow .artbtn small,.artsrow .skillname{max-width:100%;text-overflow:ellipsis;overflow:hidden}
-.artsrow .artbtn small{font-size:.72rem;display:flex;width:100%;gap:.25rem;justify-content:space-between}.artbtn small b{font-weight:normal;color:#aee6e3}.btn.weaker small b{color:#ffbd76}
-.artsrow .artbtn.recent:after{content:"";position:absolute;right:0;top:0;border:5px solid transparent;border-top-color:#f6d58a;border-right-color:#f6d58a}
-.weaker small{color:#ffbd76}
-.radar{position:absolute;left:1.15rem;top:5.3rem;width:clamp(100px,11vw,182px);aspect-ratio:1.54;
-background:#0d2525db;outline:1px solid #d8bc76a8;outline-offset:-3px;border:1px solid #19201c;touch-action:none;cursor:grab;box-shadow:0 2px 9px #0819174a}
-.radar:active{cursor:grabbing}
-@media(max-width:650px){.radar{top:3.72rem;left:.7rem;width:90px}.artpages{margin-right:.4rem;gap:.3rem}.prompts{flex-wrap:wrap;gap:.25rem}.artpages .btn{min-height:1.72rem}}
-@media(max-height:530px){.radar{top:3.9rem;width:88px}.artpages .btn{min-height:1.45rem}}
+@media(max-width:385px){
+  .warcmd{gap:3px;right:6px}.warcmd .btn{min-width:35px}
+  .warhint{gap:4px}.artpages{gap:3px}.artpages .btn{min-width:26px}
+}
+@media(max-width:650px) and (max-height:530px){
+  .warbase,.warbase.watching{gap:4px;padding:5px 7px}
+  .warperson .portrait,.warbase.watching .portrait{width:35px;height:35px}
+  .warvitals{margin-top:1px}
+  .artsrow{min-height:34px}
+  .acts .btn{min-height:32px}
+}
+/* In short landscape put vitals beside, rather than above, the controls.
+   Keep one row's worth of height for each action, even if the actor is poisoned. */
+@media(min-width:460px) and (max-height:530px) and (max-width:650px){
+  .warbase,.warbase.watching{display:flex;align-items:center;gap:7px}
+  .warbase.watching{width:min(calc(100% - 12px),375px)}
+  .warperson{width:clamp(144px,28vw,176px);gap:6px}
+  .warperson strong{font-size:16px}
+  .warperson .muted{font-size:11px}
+  .warvitals{grid-template-columns:1fr;gap:4px;margin-top:4px}
+  .orders{border-left:1px solid #b79a6b4d;padding-left:7px;gap:4px}
+  .wardirs{width:auto;flex:1}
+  .wardirs .btn{padding-inline:4px}
+}
+@media(min-width:460px) and (max-width:540px) and (max-height:530px){
+  .warperson{width:114px}
+  .warperson .portrait{display:none}
+  .wardirs{width:100%;flex:none}
+}
+@media (min-width:460px) and (max-height:530px),(min-width:651px) and (max-width:940px){
+  .warname{flex-wrap:wrap;gap:1px 4px}
+  .warname strong{white-space:nowrap}
+  .warname .muted{margin-left:auto}
+  .warhint{white-space:nowrap;overflow:hidden}
+}
+@media(max-height:530px) and (min-width:651px){
+  .radar{top:71px}
+}
+@media (min-width:460px) and (max-height:530px){
+  .wartop{height:39px;padding:4px 12px 4px 7px}
+  .round{display:flex;align-items:center;gap:10px}
+  .round b{font-size:18px}
+  .radar{top:54px}
+}
