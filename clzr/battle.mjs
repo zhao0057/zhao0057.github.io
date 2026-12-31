@@ -1,7 +1,7 @@
 import {Duel,allySlots,cell,cells,area,inside} from './duel.mjs';
 import {clamp,DIR,dirOf,manhattan} from './game.mjs';
 import {requirements} from './progression.mjs';
-import {esc,icon,portrait,wait,tween,ease} from './view.mjs';
+import {esc,icon,portrait,wait,tween,ease,now} from './view.mjs';
 import {button as b,wrap,head,pic,bar,writeSetting} from './ui.mjs';
 import {diamond} from './land.mjs';
 import {artsBar,bindArts,mountRadar,stepTrack,barSize} from './tactics.mjs';
@@ -508,6 +508,17 @@ class Arena extends Duel{
     }
     c.globalAlpha=1;
   }
+  async animate(ms,frame){
+    // Background timers often wake once per second. Keep the time already
+    // spent waiting for an earlier action, without skipping its resolution.
+    // A long OS suspension must not fast-forward an entire fight.
+    const t=now();
+    const start=document.hidden?clamp(this.actionDue??t,t-1250,t):t;
+    const due=start+ms;
+    if(frame)await tween(ms,frame,start);
+    else if(due>t)await wait(due-t);
+    this.actionDue=document.hidden?due:null;
+  }
   async walk(dst){
     const u=this.actor,p={x:u.x,y:u.y},d=manhattan(p,dst);
     if(this.peek)this.frame();
@@ -517,7 +528,7 @@ class Arena extends Duel{
     if(track.length>1){
       u.pose='walk';
       const distance=track.length-1;
-      await tween(Math.min(620,distance*timing.move)/this.rate,t=>{
+      await this.animate(Math.min(620,distance*timing.move)/this.rate,t=>{
         const f=distance*t,j=Math.min(distance-1,Math.floor(f)),a=track[j],b=track[j+1];
         u.anim={x:a.x+(b.x-a.x)*(f-j),y:a.y+(b.y-a.y)*(f-j)};
         u.dir=DIR[dirOf(b.x-a.x,b.y-a.y)];
@@ -527,7 +538,7 @@ class Arena extends Duel{
       // Some legal endpoints are separated by a fully closed wall. The
       // destination and cost follow the MOD, but the actor never walks through it.
       u.anim=p;
-      await tween(Math.min(360,d*timing.move)/this.rate,t=>{
+      await this.animate(Math.min(360,d*timing.move)/this.rate,t=>{
         u.anim=t<.5?p:dst;u.moveFade=Math.abs(t*2-1);
       });
       delete u.moveFade;
@@ -551,7 +562,7 @@ class Arena extends Duel{
       this.app.snd.hit(m.sound??2,true);
       const caption=document.createElement('div');caption.className='attackname';caption.textContent=(k?'再击 · ':'')+m.name;
       this.app.play.append(caption);
-      await tween((timing.attack+timing.fade)/this.rate,p=>{
+      await this.animate((timing.attack+timing.fade)/this.rate,p=>{
         fx.p=p;u.progress=Math.min(p*1.6,1);u.frame=p<.21?0:p<.38?1:p<.65?2:3;
         if(!struck&&p>=.36){
           struck=true;fx.hits=this.strike(m,t);
@@ -573,10 +584,10 @@ class Arena extends Duel{
       if(!u.ally||this.auto){
         this.manual=false;this.status();const {pos,m,t}=this.plan(u);
         if(manhattan(u,pos))await this.walk(pos);
-        if(m)await this.attack(m,t);else{this.rest();await wait(340/this.rate)}
+        if(m)await this.attack(m,t);else{this.rest();await this.animate(340/this.rate)}
         this.next();return;
       }
-      this.manual=true;this.setAction();
+      this.actionDue=null;this.manual=true;this.setAction();
       const cmd=await new Promise(resolve=>{this.pending=resolve});
       if(cmd.type==='quit'){const err=Error('退回战前');err.retreat=true;throw err}
       if(cmd.type==='move'){await this.walk(cmd.p);continue}

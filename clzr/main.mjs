@@ -24,13 +24,33 @@ class App extends UI{
     };
     requestAnimationFrame(frame);
   }
+  async followInBackground(){
+    if(!document.hidden||this.walkingOffscreen||!this.free()||!(this.step||this.path.length))return;
+    this.walkingOffscreen=true;
+    try{
+      while(this.free()&&(this.step||this.path.length)){
+        this.advance(now(),true);
+        if(!this.free()||!this.step||!document.hidden)break;
+        await tick(Math.max(60,this.step.at+this.step.ms-now()));
+      }
+      // Finalise a walk even when there will be no foreground input.
+      if(this.free()&&!this.step&&!this.path.length)this.checkpointOnLeave();
+    }catch(e){this.halt(true);this.problem(e)}
+    finally{this.walkingOffscreen=false}
+  }
   listen(){
     window.addEventListener('resize',()=>{this.view.update();this.fitDialogue?.();this.fighter?.frame?.();if(this.fighter?.manual)this.fighter.status()});
     window.addEventListener('pointerdown',()=>this.snd.unlock(),{capture:true});
     window.addEventListener('blur',()=>{this.hold=null;this.tapped=null;this.held.clear();this.keys.clear();this.releaseStick()});
     document.addEventListener('visibilitychange',()=>{
-      this.lastTick=now();
-      if(document.hidden){if(this.active&&!this.busy&&!this.fighter)this.checkpointOnLeave();this.snd.audio.pause();this.hold=null;this.tapped=null;this.held.clear();this.keys.clear();this.releaseStick()}
+      this.syncTime();
+      if(document.hidden){
+        // Do not carry a held key or a joystick past focus loss. Already
+        // selected destinations and automated turns keep their own clock.
+        this.hold=null;this.tapped=null;this.held.clear();this.keys.clear();this.releaseStick();
+        if(this.active&&!this.busy&&!this.fighter)this.checkpointOnLeave();
+        void this.followInBackground();
+      }
       else{this.snd.play(this.snd.track);this.view.dirty=true}
     });
     window.addEventListener('pagehide',()=>{if(this.active&&!this.busy&&!this.fighter)this.checkpointOnLeave()});

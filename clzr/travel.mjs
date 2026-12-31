@@ -209,6 +209,7 @@ export const travel={
     const drawn=this.step?.end||(this.settle&&this.view.player);
     this.line=walkLine(this.g,this.view,this.step?.to||this.g.s,path,drawn);
     if(!path.length&&!this.step)this.finishPath();
+    else this.followInBackground?.();
   },
   finishPath(){
     const t=this.goal;this.line=null;this.goal=null;this.view.pointer=null;
@@ -312,14 +313,17 @@ export const travel={
     }
     this.view.dirty=true;
   },
-  advance(t){
+  advance(t,background=false){
     if(!this.free())return;
     // Settle each crossed tile in order. A port, a trigger or an interaction
     // always gets the turn before we spend any remaining time on the next tile.
     this.strideTime=null;
-    for(let i=0;i<3;i++){
+    // Hidden timers can arrive in batches. Visit every cell and return
+    // immediately on a scene change, a scripted event or a player choice.
+    const limit=background?64:3;
+    for(let i=0;i<limit;i++){
       if(this.step&&t<this.step.at+this.step.ms)break;
-      this.advanceTile(t);
+      this.advanceTile(t,background);
       if(!this.free())return;
       if(!this.step){if(this.settle)this.sampleStep(t);return}
     }
@@ -327,13 +331,14 @@ export const travel={
     // Drawing its origin for one tick created a visible hitch on every step.
     this.sampleStep(t);
   },
-  advanceTile(t){
+  advanceTile(t,background=false){
     const v=this.view,g=this.g;
     if(this.step){
       const {from:a,to:b,ms,at,end}=this.step;
       this.step=null;v.player=null;v.dirty=true;g.s.x=b.x;g.s.y=b.y;this.moved=t;
-      // Cap catch-up after tab suspension. Ordinary late frames retain phase.
-      this.strideTime=Math.max(t-48,at+ms);
+      // Retain the normal frame cap. Background routes use the real
+      // scheduled arrival time, even on a throttled timer.
+      this.strideTime=background?at+ms:Math.max(t-48,at+ms);
       if(g.sc>=0){
         const port=g.ports().find(p=>!manhattan(p,b));
         if(port){void this.cross(port,a);return}

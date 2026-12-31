@@ -13,13 +13,28 @@ import {roomRole,roomTarget,ensembleRole,silentBody} from './residents.mjs';
 import {worldEstates,paintEstateLantern,visibleGate} from './estates.mjs';
 export {portraitFrame,portrait};
 export const now=()=>performance.now();
-export const tick=()=>new Promise(r=>requestAnimationFrame(r));
+// A tab can lose animation frames between the start and end of a move.
+// Wake the pending action on a visibility change, then wait for its deadline
+// off screen. Only one of the timer, frame or visibility event can win.
+export function tick(remaining=80){
+  if(typeof document==='undefined')return new Promise(r=>requestAnimationFrame(r));
+  return new Promise(resolve=>{
+    const hidden=document.hidden;
+    const wake=()=>{
+      document.removeEventListener('visibilitychange',wake);
+      if(hidden)clearTimeout(id);else cancelAnimationFrame(id);
+      resolve(now());
+    };
+    const id=hidden?setTimeout(wake,Math.max(1,Math.ceil(remaining))):requestAnimationFrame(wake);
+    document.addEventListener('visibilitychange',wake);
+  });
+}
 export const wait=t=>new Promise(r=>setTimeout(r,t));
 export const ease=t=>t*t*(3-2*t);
 export const esc=s=>String(s??'').replace(/[<>&"']/g,t=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[t]));
-export async function tween(ms,fn){
-  const begin=now();let t=0;
-  do{t=ms<=0?1:Math.min(1,(now()-begin)/ms);fn(t);if(t<1)await tick()}while(t<1);
+export async function tween(ms,fn,begin=now()){
+  let t=0;
+  do{t=ms<=0?1:Math.min(1,(now()-begin)/ms);fn(t);if(t<1)await tick(ms*(1-t))}while(t<1);
 }
 const K=128/36,roleSheet=new Map();
 const solidSnowPeaks=['w1204','w1202','w1205'];

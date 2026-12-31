@@ -193,7 +193,7 @@ export const menu={
     return session.pending;
   },
   syncTime(){
-    const t=now();if(this.lastTick&&this.active&&!document.hidden)this.g.s.elapsed+=Math.round(Math.max(0,t-this.lastTick));
+    const t=now();if(this.lastTick&&this.active)this.g.s.elapsed+=Math.round(Math.max(0,t-this.lastTick));
     this.lastTick=t;
   },
   async openSave(id,selected,auto){
