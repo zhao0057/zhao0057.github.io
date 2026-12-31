@@ -826,7 +826,9 @@ export class View{
     if(B)B.grid?.(c,this,nowTime);
     const hero=this.subject,H=(hero.x-hero.y)*64,V=(hero.x+hero.y)*32-this.floor(hero.x,hero.y);
     const list=this.objects();
-    const friends=B?B.units.filter(a=>a.hp>0).map(a=>a.anim||a).map(a=>[(a.x-a.y)*64,(a.x+a.y)*32,a.x+a.y]):[[H,V,hero.x+hero.y]];
+    // Keep foreground scenery out of the way through the last hurt frame,
+    // including the short recoil after a lethal strike.
+    const friends=B?B.units.filter(a=>a.hp>0||a.hurt).map(a=>a.anim||a).map(a=>[(a.x-a.y)*64,(a.x+a.y)*32,a.x+a.y]):[[H,V,hero.x+hero.y]];
     // The original low sprites cleared many foreground trees, door posts and
     // flags. Reveal only the upper body of nearby people. A distant room and
     // intentional furniture (benches, counters, instruments) stay intact.
@@ -957,10 +959,10 @@ export class View{
         const rx=slope?112:leaves?103:87,upper=slope?203:leaves?202:189,lower=slope?95:leaves?82:57;
         const fade=!o.hero&&!furniture&&amount>0&&hh>47&&friends.some(([px,py,z0])=>(
           (o.west||o.gateLeaf||o.wideDesk?o.sort:x+y)>z0+.02||slope&&x+y+slope*(px-X)/64>z0-.6)&&(B?
-          px>ix-20&&px<ix+ww+20&&py-94<iy+hh&&py>iy+4:
+          px>ix-43&&px<ix+ww+43&&py-114<iy+hh&&py>iy+4:
           px>ix-rx&&px<ix+ww+rx&&py-upper<iy+hh&&py+lower>iy));
         const covers=!fade&&hh>43&&walkCells.some(([px,py,depth])=>x+y>depth&&px+32>ix&&px-32<ix+ww&&py+14>iy&&py-14<iy+hh);
-        if(B&&(fade||covers))c.globalAlpha=fade?(mat===2?.28:.25):.38;
+        if(B&&(fade||covers))c.globalAlpha=fade?(mat===2?.22:.15):.38;
         const ridge=W&&mat===13&&Y>V&&H>ix-255&&H<ix+ww+255&&V>iy-155&&V<iy+hh+509?
           ease(clamp((Y-V)/105,0,1))*ease(clamp(Math.min(H-ix+255,ix+ww+255-H)/163,0,1)):0;
         if(W&&[2,4,13].includes(mat))shade(c,X,Y,ww*.39,ww*.12,.35);
@@ -1054,7 +1056,8 @@ export class View{
       }
       const bx=X+(o.hero?clearance:(o.floor?.[0]??(o.desk?24:0))),by=Y+(o.floor?.[1]??(o.desk?-37:3));
       protect(bx,by,scale);
-      drawActor(c,bx,by,{id,dir,pose,frame,borrowed:turn?.borrowed,battle:!!unit,weapon:unit?.weapon,progress:unit?.progress,shadow:!o.desk},scale);
+      const kick=unit?.hurt&&B?.reaction?.(unit);
+      drawActor(c,bx+(kick?.x||0),by+(kick?.y||0),{id,dir,pose,frame,borrowed:turn?.borrowed,battle:!!unit,weapon:unit?.weapon,progress:unit?.progress,shadow:!o.desk,alpha:kick?.fade},scale);
       if(ev?.active){
         this.hit(ev,bx-42,by-scale-7,84,scale+18);
         if(this.hover?.kind==='event'&&this.hover.id===ev.id&&!this.talk)labels.push([ev,bx,by-scale-13]);

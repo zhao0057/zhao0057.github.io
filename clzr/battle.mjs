@@ -1,15 +1,15 @@
 import {Duel,allySlots,cell,cells,area,inside} from './duel.mjs';
 import {clamp,DIR,dirOf,manhattan} from './game.mjs';
 import {requirements} from './progression.mjs';
-import {esc,icon,portrait,wait,tween,ease,now} from './view.mjs';
+import {esc,icon,portrait,wait,tween,now} from './view.mjs';
 import {button as b,wrap,head,pic,bar,writeSetting} from './ui.mjs';
 import {diamond} from './land.mjs';
 import {artsBar,bindArts,mountRadar,stepTrack,barSize} from './tactics.mjs';
+import {CONTACT,prepareImpact,groundImpact,paintImpact,numbers,recoil} from './impact.mjs';
 import {battleActor} from './battle-cast.mjs';
 const X=p=>(p.x-p.y)*64,Y=p=>(p.x+p.y)*32;
 const headings=['↗ 右上','↘ 右下','↖ 左上','↙ 左下'];
 const sameCell=(a,b)=>!!a&&!!b&&a.x===b.x&&a.y===b.y;
-const hues=['#ffd87d','#fba567','#9addff','#ffb676','#98f0cf'];
 const timing={move:122,attack:500,fade:330};
 const hpLine=r=>'<span class="vitaltext">生命 '+r[17]+' / '+r[18]+'</span>'+bar(r[17],r[18]);
 async function choose(app,w,id){
@@ -161,6 +161,7 @@ class Arena extends Duel{
       const el=e.target.closest('[data-act]');if(!el||el.disabled)return;
       this.command(el.dataset.act);
     };
+    if(this.fx?.caption)this.app.play.append(this.fx.caption);
     bindArts(this);mountRadar(this);
     this.refreshPreview();
   }
@@ -406,7 +407,9 @@ class Arena extends Duel{
     this.revealCursor();
   }
 
+  reaction(unit){return this.fx&&recoil(this.fx,unit)}
   grid(c,v,t){
+    if(this.fx)groundImpact(c,this.fx);
     if(!this.manual)return;
     const m=this.action,u=this.actor,p=this.cursor;
     const bright=m&&p?area(u,p,m):[];
@@ -434,6 +437,7 @@ class Arena extends Duel{
       c.strokeStyle=m?'#fff1b7':'#dbfff5';c.lineWidth=2.2/z;c.stroke();
     }
     c.save();c.textAlign='center';c.textBaseline='middle';
+    if(this.fx)paintImpact(c,this.fx);
     const highlighted=m&&this.selectable(point)?this.targets(m,point):[];
     for(const u of this.units){
       if(u.hp<=0)continue;
@@ -453,61 +457,21 @@ class Arena extends Duel{
       const width=Math.min(58,65/z),xx=x-width/2,yy=y-126;
       const border=Math.min(1/z,5),height=Math.min(4/z,14);
       c.fillStyle='#102320f0';c.fillRect(xx-border,yy-border,width+2*border,height+2*border);
+      if(this.fx?.hits.length){
+        const before=this.fx.points.find(q=>q.v===u)?.hp;
+        if(before>u.hp){
+          const k=clamp((this.fx.p-.47)/.38,0,1);
+          c.fillStyle='#ffe7ad';c.fillRect(xx,yy,width*clamp((before+(u.hp-before)*k)/u.r[18],0,1),height);
+        }
+      }
       c.fillStyle=u.ally?'#70e3c1':'#ff8a6c';c.fillRect(xx,yy,width*clamp(u.hp/u.r[18],0,1),height);
       if(u.r[20]>0){c.fillStyle='#beeb55';c.beginPath();c.arc(xx-Math.min(4/z,10),yy+height/2,Math.min(2.6/z,7),0,Math.PI*2);c.fill()}
     }
     c.globalAlpha=1;
-    if(this.fx)this.effect(c,this.fx);
+    if(this.fx)numbers(c,this.fx,v,this.app.play);
     c.restore();
   }
 
-  effect(c,{u,p,targets,hits,m}){
-    const z=this.scale,sx=X(u),sy=Y(u)-65;
-    const color=m.kind==='poison'?'#b1d765':m.kind==='cure'||m.kind==='heal'?'#7cf6cd':hues[m.type]||hues[0];
-    const blade=m.type===2||m.type===3;
-    const phase=clamp((p-.36)*1.7,0,1);
-    c.save();
-    c.lineCap='round';c.globalCompositeOperation='lighter';
-    for(const t of targets){
-      const ex=X(t),ey=Y(t)-57,dist=Math.hypot(ex-sx,ey-sy);
-      c.save();c.translate(sx,sy);c.rotate(Math.atan2(ey-sy,ex-sx));
-      const lead=clamp(2.8*(p-.09),0,1)*dist,tail=clamp(2.7*(p-.28),0,1)*dist;
-      if(lead>tail){
-        const grad=c.createLinearGradient(tail,0,lead,0);grad.addColorStop(0,color+'00');grad.addColorStop(.8,color+'d5');grad.addColorStop(1,'#ffefd1');
-        c.strokeStyle=grad;c.lineWidth=blade?4:6;c.beginPath();c.moveTo(tail,0);c.quadraticCurveTo((tail+lead)/2,-12,lead,0);c.stroke();
-        c.fillStyle=grad;c.beginPath();c.moveTo(tail,-2);c.quadraticCurveTo((tail+lead)/2,blade?-22:-13,lead,0);c.quadraticCurveTo((tail+lead)/2,3,tail,2);c.fill();
-      }
-      c.restore();
-      if(phase>0){
-        c.save();c.translate(ex,ey);c.globalAlpha=Math.pow(1-phase,1.8);
-        const radius=25+phase*88;
-        const grad=c.createRadialGradient(0,0,.2,0,0,radius);
-        grad.addColorStop(0,'#fff6df');grad.addColorStop(.28,color+'af');grad.addColorStop(1,color+'00');c.fillStyle=grad;
-        c.fillRect(-radius,-radius,radius*2,radius*2);
-        c.strokeStyle=color;
-        for(let i=0;i<11;i++){
-          c.rotate(2.4);const r=radius*(.66+.09*(i%5));
-          c.lineWidth=i%3+1;c.beginPath();c.moveTo(r*.5,0);c.lineTo(r,0);c.stroke();
-        }
-        if(blade){
-          c.rotate(-.6+phase*1.9);c.strokeStyle='#f7fff9';c.lineWidth=5;c.beginPath();c.arc(5,4,63,-1,.97);c.stroke();
-        }
-        c.restore();
-      }
-    }
-    c.restore();
-    if(phase>0){
-      c.font='bold '+clamp(z*30,18,34)/z+'px KaiTi, serif';c.lineWidth=3.8/z;c.strokeStyle='#291d16';
-      c.globalAlpha=clamp((1-phase)*3,0,1);c.lineJoin='round';
-      for(const {v,n,type}of hits){
-        const str=(type==='mp'?'内 ':type==='poison'?'毒 ':'')+(n>0?'+':'')+n;
-        const x=X(v),y=Y(v)-78-ease(phase)*67;
-        c.fillStyle=type==='mp'?'#a9e6ff':type==='poison'?'#cee981':n>0?'#9affca':'#ffe4a1';
-        c.strokeText(str,x,y);c.fillText(str,x,y);
-      }
-    }
-    c.globalAlpha=1;
-  }
   async animate(ms,frame){
     // Background timers often wake once per second. Keep the time already
     // spent waiting for an earlier action, without skipping its resolution.
@@ -553,18 +517,24 @@ class Arena extends Duel{
     if(m.kind==='skill'){
       this.lastPick??={};this.lastPick[u.i]=m.id;
     }
-    u.weapon=m.kind==='skill'?['palm','palm','sword','dao','sword'][m.type]||'palm':m.kind;
+    u.weapon=m.kind!=='skill'?m.kind:m.id===49?'palm':['palm','palm','sword','dao','sword'][m.type]||'palm';
     const copies=m.kind==='skill'&&u.r[58]?2:1;
     for(let k=0;k<copies;k++){
       const targets=this.targets(m,t);if(!targets.length||this.result!=null)break;
       const focus=targets[0];u.dir=DIR[dirOf(focus.x-u.x,focus.y-u.y)];u.pose='attack';
-      const fx=this.fx={u,p:0,targets,hits:[],m};let struck=false;
+      const fx=this.fx=prepareImpact(u,m,t,targets,globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+      let struck=false;
       this.app.snd.hit(m.sound??2,true);
-      const caption=document.createElement('div');caption.className='attackname';caption.textContent=(k?'再击 · ':'')+m.name;
+      const caption=fx.caption=document.createElement('div');caption.className='attackname';
+      const seal=document.createElement('i');seal.setAttribute('aria-hidden','true');seal.textContent=fx.mark;
+      caption.style.setProperty('--edge',fx.colors[2]);
+      caption.append(seal,(k?'再击 · ':'')+m.name);
       this.app.play.append(caption);
       await this.animate((timing.attack+timing.fade)/this.rate,p=>{
-        fx.p=p;u.progress=Math.min(p*1.6,1);u.frame=p<.21?0:p<.38?1:p<.65?2:3;
-        if(!struck&&p>=.36){
+        fx.p=p;u.progress=Math.min(p*1.6,1);u.frame=p<.11?0:p<.2?1:p<.56?2:3;
+        if(p<.12||p>.83||caption.style.opacity!=='1')
+          caption.style.opacity=String(Math.min(1,p/.12,(1-p)/.17));
+        if(!struck&&p>=CONTACT){
           struck=true;fx.hits=this.strike(m,t);
           for(const v of targets)if(v!==u&&v.ally!==u.ally){v.pose='hurt';v.hurt=true}
         }

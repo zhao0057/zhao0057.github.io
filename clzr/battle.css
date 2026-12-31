@@ -67,8 +67,31 @@
 .inspect{background:#112521f5;border:1px solid #91c5a9;border-left:3px solid #91c5a9;color:#fff0d2;border-radius:4px;
   font-size:12px;padding:7px 9px;max-width:calc(100vw - 16px);white-space:nowrap;box-shadow:0 3px 12px #0a16128c}
 .inspect[data-side=foe]{border-color:#e39777}
-.attackname{top:13.5%;left:50%;transform:translateX(-50%);color:#ffe7b4;text-shadow:0 2px 2px #351a14;letter-spacing:.14em;
-  font-size:1.47rem;background:linear-gradient(90deg,transparent,#4c281cdd 22%,#562a1cdd 78%,transparent);padding:.34rem 3.1rem;white-space:nowrap}
+.attackname{
+  top:15px;left:50%;transform:translateX(-50%);isolation:isolate;opacity:0;
+  display:flex;align-items:center;justify-content:center;gap:.37em;
+  font:700 clamp(24px,3.8vh,39px)/1.2 var(--font);letter-spacing:.11em;white-space:nowrap;
+  color:#fff0c5;text-shadow:0 2px 2px #130e0b;padding:.3em 2.3em .4em;
+}
+.attackname:before,.attackname:after{content:"";position:absolute;inset:0;z-index:-1}
+.attackname:before{
+  background:#102420e8;
+  clip-path:polygon(3% 27%,19% 16%,7% 12%,67% 3%,94% 7%,87% 15%,100% 13%,94% 42%,100% 38%,91% 66%,99% 69%,88% 81%,91% 86%,61% 90%,30% 95%,9% 93%,13% 86%,0 90%,5% 66%,0 67%,6% 39%,0 40%);
+}
+.attackname:after{
+  inset:auto 5% 6%;height:2px;transform:rotate(-.8deg);
+  background:var(--edge);clip-path:polygon(0 36%,33% 0,100% 22%,76% 100%,18% 78%);
+}
+.attackname i{
+  display:grid;place-items:center;width:1.23em;height:1.3em;transform:rotate(-5deg);
+  font:700 .66em/1 var(--font);letter-spacing:0;
+  background:#a33d24;color:#fff3ce;border:1px solid #f9be78;box-shadow:inset 0 0 0 2px #862f1b;border-radius:2px;
+}
+@media(max-width:1120px){.attackname{top:72px;font-size:25px}}
+@media(max-width:660px){
+  .attackname{top:65px;font-size:min(5.6vw,23px);padding-inline:1.1em}
+}
+@media(max-height:530px){.attackname{top:53px;font-size:min(4.9vw,20px);padding-inline:1.1em}}
 .radar{left:16px;top:81px;width:clamp(104px,11vw,164px);aspect-ratio:1.54;
   background:#0d2525e3;outline:1px solid #d8bc7696;outline-offset:-3px;border:1px solid #15221d;border-radius:4px;
   touch-action:none;cursor:grab;box-shadow:0 2px 9px #0819174a}
