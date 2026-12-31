@@ -3,6 +3,7 @@ import {esc,now} from './view.mjs';
 import {$,writeSetting} from './ui.mjs';
 import {stepRule,headings,directions,stickDirection} from './stride.mjs';
 import {roomTarget} from './residents.mjs';
+import {visibleGate} from './estates.mjs';
 import {nearbyPortrait} from './art/speech.mjs';
 import {toolbar,vector} from './controls.mjs';
 export const travel={
@@ -48,7 +49,7 @@ export const travel={
     const g=this.g,{x,y,dir}=g.s;
     const u=x+DIR[dir][0],v=y+DIR[dir][1];
     if(g.sc<0){
-      const i=g.gates.get(v*480+u);
+      const i=visibleGate(g,g.gates.get(v*480+u));
       if(i!=null)return {id:i,x:u,y:v,kind:'gate',name:g.db.place[i],verb:g.canEnter(i)?'进入':'查看'};
     }else if(u>=0&&u<64&&v>=0&&v<64){
       const info=this.view.eventInfo(g.idAt(u,v));
@@ -259,8 +260,8 @@ export const travel={
     if(g.sc<0){
       if(p.x<0||p.x>=480||p.y<0||p.y>=480)return p;
       const k=p.y*480+p.x,index=g.world[4][k]*480+g.world[3][k];
-      const id=g.gates.get(k)??g.symbols.get(index);
-      if(id!=null)return {...p,id,kind:'gate',name:g.db.place[id],verb:'进入'};
+      const id=visibleGate(g,g.gates.get(k)??g.symbols.get(index));
+      if(id!=null)return {...p,id,kind:'gate',name:g.db.place[id],verb:g.canEnter(id)?'进入':'查看'};
     }else{
       const door=g.ports().find(t=>!manhattan(p,t));
       if(door&&g.pass(p.x,p.y))return {...door,kind:'exit'};
@@ -275,10 +276,12 @@ export const travel={
   direct(dir){
     if(!dir||this.step||!this.free())return;
     const g=this.g,{to,face,enter}=stepRule(g,dir);
-    if(enter!=null){
+    if(visibleGate(g,enter)!=null){
       g.s.dir=face;this.refresh();this.activate({...to,id:enter,kind:'gate'});return;
     }
-    if(!to){
+    // stepRule defers the terrain check at a gate. When it is hidden,
+    // turn at a rock and step onto a trail just like an ordinary cell.
+    if(!to||(enter!=null&&!g.pass(to.x,to.y))){
       if(g.s.dir!==face){g.s.dir=face;this.refresh()}
       return;
     }

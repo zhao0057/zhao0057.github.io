@@ -10,7 +10,7 @@ import {procession,behindCut} from './processions.mjs';
 import {roleInScene} from './castnames.mjs';
 import {duelScene} from './duels.mjs';
 import {roomRole,roomTarget,ensembleRole,silentBody} from './residents.mjs';
-import {worldEstates,paintEstateLantern} from './estates.mjs';
+import {worldEstates,paintEstateLantern,visibleGate} from './estates.mjs';
 export {portraitFrame,portrait};
 export const now=()=>performance.now();
 export const tick=()=>new Promise(r=>requestAnimationFrame(r));
@@ -22,6 +22,21 @@ export async function tween(ms,fn){
   do{t=ms<=0?1:Math.min(1,(now()-begin)/ms);fn(t);if(t<1)await tick()}while(t<1);
 }
 const K=128/36,roleSheet=new Map();
+const solidSnowPeaks=['w1204','w1202','w1205'];
+// Taller HD scenery can hide an actual entrance in the next row. Use
+// lower profiles on those approaches, keeping every original blocking cell.
+const caveForeground=new Map([
+  [68,55,1206,'w1190',1.8],         // snow pass
+  [46,39,1204,'w1204',.51],         // third treasure map
+  [33,110,1205,'w1205',.78],       // southern approach to Luding
+  [23,452,1196,'w1188',.8],         // Chongxiao, rear and front ridges
+  [26,454,1196,'w1195',.86],
+  [177,430,1196,'w1195',.97],       // south of the lake
+  [197,298,1196,'w1195',.97],       // Golden Snake
+  [368,281,1199,'w1199',.69],
+  [23,440,1022,'w1022',.43],        // pines outside Kunlun
+  [24,441,1025,'w1025',.76],
+].map(([x,y,building,key,scale])=>[y*480+x,{building,key,scale}]));
 // Centre of each continuous, two-row altar in the map's ground grid.
 const shrines=new Map([[16,[43,11.5]],[28,[26.5,10.5]],[63,[18,13.5]],[100,[30,21.5]]]);
 const floorGaps=new Set([0,1,3,28,34,54,60,61,76]);
@@ -457,8 +472,22 @@ export class View{
             }else add('w'+over,x,y,0);
           }
           if(building>0&&building!==2500){
-            const mark=this.g.symbols.get(cell),scene=estates.scenes.get(cell)??mark;
-            const key=estates.replacements.get(cell)??'w'+building;
+            const mark=this.g.symbols.get(cell),scene=visibleGate(this.g,estates.scenes.get(cell)??mark);
+            const front=scene==null&&caveForeground.get(cell);
+            if(front&&front.building===building){
+              add(front.key,x,y,0,{building,decorationScale:front.scale});
+              continue;
+            }
+            // Tile 1206 also decorates peaks that have no entrance.
+            if(building===1206&&scene==null){
+              const peak=solidSnowPeaks[Math.floor(hash(x,y)*solidSnowPeaks.length)];
+              // Match the old footprint and foreground fade at every zoom.
+              add(peak,x,y,0,{building,decorationScale:this.atlas.w1206[3]/this.atlas[peak][3]});
+              continue;
+            }
+            // Two Luding variants use solid peaks even after their reveal.
+            const revealed=(scene===67&&building===1205)||(scene===91&&building===1202);
+            const key=revealed?'w1206':estates.replacements.get(cell)??'w'+building;
             // The substitute Luoyang city has its gate on the east wall.
             // Mirror it about the building's anchor and dock the threshold
             // at the actual western gate (221,285). Preserve the MOD grid.
@@ -466,7 +495,7 @@ export class View{
             // These boulder groups overhang the centre of a legal step beside
             // their left edge. Use the same atlas anchor at a narrower scale.
             const outcrop=scene==null&&((building>=1239&&building<=1241)||building===1003||building===1004||building===1192);
-            add(key,x,y,0,{building,scene,extension:mark==null&&scene!=null,west,sort:west?row-1.6:row,decorationScale:outcrop?(building===1003||building===1004?.71:.79):1});
+            add(key,x,y,0,{building,scene,extension:mark==null&&scene===69,west,sort:west?row-1.6:row,decorationScale:outcrop?(building===1003||building===1004?.71:.79):1});
           }
           continue;
         }

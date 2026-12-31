@@ -1,4 +1,10 @@
 const width=480;
+// Scripts 16/33 and 94 choose one location per treasure. Unselected
+// alternatives are ordinary mountains. Recheck after story changes or loads.
+const treasureSites=new Set([5,84,85,67,90,91]);
+export function visibleGate(game,id){
+  return treasureSites.has(id)&&!game.canEnter(id)?undefined:id;
+}
 const instances=new WeakMap();
 const cell=(x,y)=>x+y*width;
 const screen=(x,y,z=0)=>[(x-y)*64,(x+y)*32-z];
@@ -101,6 +107,10 @@ export function worldEstates(game){
     const at=cell(x,y);
     if(game.symbols.get(at)===scene&&(game.world[2][at]>>1)===building)replacements.set(at,key);
   }
+  // The third map points to a walkable tile in front of its mountain.
+  // Attach the drawing to the summit, not the avatar's approach tile.
+  if(game.symbols.get(cell(45,34))===85&&(game.world[2][cell(44,33)]>>1)===1206)
+    scenes.set(cell(44,33),85);
   const symbol=cell(343,206);
   if(replacements.has(symbol)){
     for(const [x,y] of [[341,205],[341,206],[343,206],[344,205],[344,206]]){
