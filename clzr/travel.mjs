@@ -1,7 +1,7 @@
 import {clamp,dirOf,manhattan,DIR} from './game.mjs';
 import {esc,now} from './view.mjs';
 import {$,writeSetting} from './ui.mjs';
-import {stepRule,headings,directions,stickDirection} from './stride.mjs';
+import {stepRule,headings,directions,stickDirection,walkLine} from './stride.mjs';
 import {roomTarget} from './residents.mjs';
 import {visibleGate} from './estates.mjs';
 import {nearbyPortrait} from './art/speech.mjs';
@@ -9,10 +9,10 @@ import {toolbar,vector} from './controls.mjs';
 export const travel={
   // Motion is transient. Save files contain only completed cells, never a half step.
   halt(stop=false){
-    this.path=[];this.goal=null;this.hold=null;this.keys?.clear();this.tapped=null;this.afterStep=null;
+    this.path=[];this.line=null;this.goal=null;this.hold=null;this.keys?.clear();this.tapped=null;this.afterStep=null;
     if(this.view){this.view.pointer=null;this.view.hover=null}
     this.releaseStick();
-    if(stop){this.step=null;if(this.view)this.view.player=null}
+    if(stop){this.step=null;this.settle=null;if(this.view)this.view.player=null}
   },
   free(){return this.active&&!this.busy&&!this.panel&&!this.next&&!this.fighter},
   refresh(){
@@ -201,14 +201,17 @@ export const travel={
     return true;
   },
   follow(){
+    this.settle=null;
     const v=this.view;v.camera=null;v.player=null;v.hover=null;v.tip=null;v.pointer=null;v.dirty=true;
   },
   setPath(path,goal=null){
     this.halt();this.path=path;this.goal=goal;this.view.pointer=path.at(-1)||null;this.view.tip=null;
+    const drawn=this.step?.end||(this.settle&&this.view.player);
+    this.line=walkLine(this.g,this.view,this.step?.to||this.g.s,path,drawn);
     if(!path.length&&!this.step)this.finishPath();
   },
   finishPath(){
-    const t=this.goal;this.goal=null;this.view.pointer=null;
+    const t=this.goal;this.line=null;this.goal=null;this.view.pointer=null;
     if(t&&this.free())this.activate(t);
     this.refresh();
   },
@@ -295,11 +298,18 @@ export const travel={
     const speed=this.pace();
     const dist=Math.hypot((a-b)*.88,(a+b)*.6);
     const ms=(g.sc<0?146:174)*dist/speed*(g.sc<0&&g.s.party.some(i=>g.role(i)[24]===230)?.72:1);
-    this.step={from:{x,y},to,ms,at:this.strideTime??now()};this.view.tip=null;
+    const end=heading==null&&this.line?this.line[this.line.length-this.path.length-1]:null;
+    const start=this.settle&&(this.view.player||this.settle.from);this.settle=null;
+    this.step={from:{x,y},to,ms,at:this.strideTime??now(),start,end};this.view.tip=null;
   },
   sampleStep(t){
-    const {from:a,to:b,ms,at}=this.step,u=clamp((t-at)/ms,0,1);
-    this.view.player={x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u,walk:true,frame:Math.floor(t/100*this.pace()**.38)%4};
+    const step=this.step||this.settle;
+    const a=step.start||step.from,b=step.end||step.to,u=clamp((t-step.at)/step.ms,0,1);
+    if(!this.step&&u===1){this.settle=null;this.view.player=null}
+    else{
+      const face=step.end?.face??this.g.s.dir;
+      this.view.player={x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u,walk:true,dir:DIR[face],walkFace:face,frame:Math.floor(t/100*this.pace()**.38)%4};
+    }
     this.view.dirty=true;
   },
   advance(t){
@@ -310,7 +320,8 @@ export const travel={
     for(let i=0;i<3;i++){
       if(this.step&&t<this.step.at+this.step.ms)break;
       this.advanceTile(t);
-      if(!this.step||!this.free())return;
+      if(!this.free())return;
+      if(!this.step){if(this.settle)this.sampleStep(t);return}
     }
     // Sample the new leg in this frame, even if we just reached a tile.
     // Drawing its origin for one tick created a visible hitch on every step.
@@ -319,7 +330,7 @@ export const travel={
   advanceTile(t){
     const v=this.view,g=this.g;
     if(this.step){
-      const {from:a,to:b,ms,at}=this.step;
+      const {from:a,to:b,ms,at,end}=this.step;
       this.step=null;v.player=null;v.dirty=true;g.s.x=b.x;g.s.y=b.y;this.moved=t;
       // Cap catch-up after tab suspension. Ordinary late frames retain phase.
       this.strideTime=Math.max(t-48,at+ms);
@@ -336,6 +347,12 @@ export const travel={
       if(!this.path.length)this.finishPath();
       else if(g.sc<0)this.refresh();
       if(!this.free())return;
+      // Carry the drawn endpoint across the boundary. If the player
+      // cancelled midway, ease the remaining offset back to their actual
+      // square instead of snapping sideways. This never advances the map.
+      if(end&&(end.x!==b.x||end.y!==b.y)){
+        this.settle={from:end,to:b,at:this.strideTime,ms:clamp(ms*.65,48,96)};
+      }
     }
     if(this.path.length){
       const first=this.path.shift();
@@ -390,7 +407,7 @@ export const travel={
       if(this.fighter||!this.free()||e.button!==0||!e.isPrimary)return;
       const x=e.clientX,y=e.clientY;
       this.hold={x0:x,y0:y,x,y,id:e.pointerId,touch:e.pointerType==='touch',at:now(),target:this.atPointer(x,y)};
-      c.setPointerCapture(e.pointerId);this.path=[];this.goal=null;this.keys.clear();this.tapped=null;this.afterStep=null;this.view.pointer=null;
+      c.setPointerCapture(e.pointerId);this.path=[];this.line=null;this.goal=null;this.keys.clear();this.tapped=null;this.afterStep=null;this.view.pointer=null;
     };
     c.onpointermove=e=>{
       if(!this.free())return;
@@ -427,7 +444,7 @@ export const travel={
     if(!this.free())return false;const k=e.key.toLowerCase(),dir=headings[k];
     if(dir){
       if(e.repeat)return true;
-      this.path=[];this.goal=null;this.view.pointer=null;this.hold=null;this.releaseStick();
+      this.path=[];this.line=null;this.goal=null;this.view.pointer=null;this.hold=null;this.releaseStick();
       this.held.add(dir);this.keys.delete(dir);this.keys.add(dir);this.afterStep=null;
       if(this.step)this.tapped=dir;
       else {this.tapped=null;this.strideTime=null;this.direct(dir)}

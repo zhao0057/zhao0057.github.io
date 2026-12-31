@@ -115,6 +115,13 @@ export class UI{
   constructor(){
     this.modal=$('modal');this.play=$('play');this.hud=$('hud');this.cover=$('cover');this.guide=$('guide');
     this.opt=settings();this.snd=new Sound(this.opt);this.noticeId=0;this.panel=null;this.skip=false;
+    // A browser may snap a tap in the gap to a nearby answer. By the time
+    // click fires even its coordinates can be adjusted. Check the raw touch.
+    const guardChoice=e=>{
+      const btn=e.target.closest('.confirm button'),point=e.changedTouches[0];
+      if(btn&&point&&e.cancelable&&!btn.contains(document.elementFromPoint(point.clientX,point.clientY)))e.preventDefault();
+    };
+    for(const type of ['touchstart','touchend'])this.modal.addEventListener(type,guardChoice,{passive:false});
     this.modal.addEventListener('click',e=>{
       const el=e.target.closest('button[data-act]');
       if(el&&!el.disabled)this.panel?.act(el.dataset.act,el,e);

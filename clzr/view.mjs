@@ -751,7 +751,7 @@ export class View{
     }else{
       const p=this.subject;
       const boat=W&&this.g.water(Math.round(p.x),Math.round(p.y));
-      if(boat)add('w'+(3715+this.g.s.dir*4+(Math.floor(now()/178)%4)),p.x,p.y,0,{hero:true});
+      if(boat)add('w'+(3715+(p.walkFace??this.g.s.dir)*4+(Math.floor(now()/178)%4)),p.x,p.y,0,{hero:true});
       else{
         let depth=p.x+p.y+.02;
         // A desk covers several squares. Draw its near and far aisles
