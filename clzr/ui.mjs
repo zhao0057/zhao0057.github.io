@@ -17,8 +17,25 @@ export const clampVol=n=>clamp(Number(n)||0,0,1);
 // both ends of certain quotations. Format for the page and the two readers.
 // Preserve the raw text for scene-name overrides, scripts, saves and replay.
 const paddedLines=new Set([493,527,775,846,1511,1517,1552,2632,2672,3254,3258,3535,3559,3580,3682]);
+// The source has two literally missing Big5 glyphs (??) and a few
+// unambiguous homophones. Only fix the matching line, never arbitrary input.
+const proofread=new Map([
+  [271,['此人不是刺??','此人不是刺猬']],
+  [272,['取一堆漂亮老婆','娶一堆漂亮老婆']],
+  [349,['获得不耐烦了','活得不耐烦了']],
+  [444,['这妞真标志啊','这妞真标致啊']],
+  [1353,['??，华山派','咦，华山派']],
+  [1969,['结合起来的的独门','结合起来的独门']],
+  [2996,['我刚教你得剑法','我刚教你的剑法']],
+  [3821,['你得队伍已满','你的队伍已满']]
+]);
+// Event 62 removes Wei from the inn. The following third-person status
+// message is delivered by the original as face 225 on the left.
+export const isNarration=(side,n)=>side===2||n===274;
 export function spokenText(n,line){
   if(!line)return line;
+  const correction=proofread.get(n);
+  if(correction)line=line.replace(correction[0],correction[1]);
   if(paddedLines.has(n))line=line.replace(/[ 　]+/g,'');
   if(n===3049)line=line.replace('‘嵩山十三太保”','“嵩山十三太保”');
   if(line.includes('”')){
@@ -198,10 +215,10 @@ export class UI{
     return rec;
   }
   async talk(e){
-    const g=this.g,face=g.speaker(e.face),hero=heroFace(face),story=e.side===2,reverse=e.side===1||e.side===4;
+    const g=this.g,face=g.speaker(e.face),hero=heroFace(face),story=isNarration(e.side,e.n),reverse=e.side===1||e.side===4;
     const portraitId=speakerPortrait(g,e);
     const speaker=story?'':talkName(g,g.sc,face,e.text),who=esc(speaker);
-    this.view.exchange={...e,face,speaker};
+    this.view.exchange={...e,face,speaker,side:story?2:e.side};
     this.view.talk=true;this.view.dirty=true;
     const open=e.code===691,canSkip=open||this.repeated;
     const tools=(this.history.length>1?button('recap','回看','minor'):'')+(canSkip?button('skip','略过','minor'):'');
@@ -248,7 +265,11 @@ export class UI{
     }while(from<chars.length&&!this.skip);
   }
   recap(back=()=>this.hide()){
-    const lines=this.history.map(t=>'<div><b>'+esc(t.side===2?'':talkName(this.g,this.g.sc,t.face,t.text))+'</b><p>'+esc(spokenText(t.n,t.text))+'</p></div>').join('');
+    const lines=this.history.map(t=>{
+      const n=t.n??this.g.db.talk.indexOf(t.text);
+      const name=isNarration(t.side,n)?'':talkName(this.g,this.g.sc,t.face,t.text);
+      return '<div><b>'+esc(name)+'</b><p>'+esc(spokenText(n,t.text))+'</p></div>';
+    }).join('');
     this.show(wrap(head('方才交谈')+'<div class="scroll recall">'+lines+'</div>','recap'),back,{key:k=>{if(k.toLowerCase()==='r'){back();return true}}});
     const body=this.modal.querySelector('.recall');body.scrollTop=body.scrollHeight;
   }

@@ -58,8 +58,21 @@ export async function artwork(){
 function page(i){
   if(!download.has(i)){
     const ready=retryRead(async()=>{
-      const img=new Image();img.decoding='async';img.src='./art/p'+i+'.webp';
-      await img.decode();
+      const url='./art/p'+i+'.webp';
+      // Keep an actual decoded source for active map sheets. At wide zoom
+      // a browser can discard decoded <img> pixels and block the walking
+      // frame for a second WebP decode, even after HTMLImageElement.decode().
+      let img;
+      if(typeof createImageBitmap==='function'){
+        try{
+          const response=await fetch(url);
+          if(response.ok)img=await createImageBitmap(await response.blob());
+        }catch{/* Retain the image path for unsupported or inaccessible bitmaps. */}
+      }
+      if(!img){
+        img=new Image();img.decoding='async';img.src=url;
+        await img.decode();
+      }
       roleSheet.set(i,img);
       return img;
     }).catch(e=>{download.delete(i);throw e});
@@ -166,13 +179,37 @@ function balustrade(c,X,Y,code){
   }
   c.restore();
 }
+// Five fixed opacity profiles cover every obstruction. Rasterize each once
+// on the CPU. Compiling a new multi-stop radial gradient on the GPU when a
+// walker first reaches a tree or a wall can stall the compositor for 200 ms.
+const fades=new Map();
+function fadeStamp(kind){
+  let stamp=fades.get(kind);if(stamp)return stamp;
+  const mountain=kind==='ridge',leaf=kind==='leaf',player=kind!=='head',wall=kind==='wall';
+  const radius=mountain?512:256;
+  stamp=document.createElement('canvas');stamp.width=stamp.height=2*radius;
+  const c=stamp.getContext('2d',{willReadFrequently:true});
+  const fade=c.createRadialGradient(radius,radius,radius*(mountain?.5:.31),radius,radius,radius);
+  if(mountain){
+    fade.addColorStop(0,'rgba(0,0,0,.998)');fade.addColorStop(.3,'rgba(0,0,0,.88)');
+    fade.addColorStop(.72,'rgba(0,0,0,.26)');
+  }else{
+    fade.addColorStop(0,leaf?'rgba(0,0,0,.997)':player&&!wall?'rgba(0,0,0,.93)':'rgba(0,0,0,.99)');
+    fade.addColorStop(.33,leaf?'rgba(0,0,0,.972)':wall?'rgba(0,0,0,.94)':player?'rgba(0,0,0,.83)':'rgba(0,0,0,.96)');
+    if(leaf)fade.addColorStop(.46,'rgba(0,0,0,.91)');
+    fade.addColorStop(.7,leaf?'rgba(0,0,0,.48)':'rgba(0,0,0,.29)');
+  }
+  fade.addColorStop(1,'rgba(0,0,0,0)');
+  c.fillStyle=fade;c.fillRect(0,0,stamp.width,stamp.height);
+  fades.set(kind,stamp);return stamp;
+}
 function reveal(view,c,img,k,x,y,w,h,hx,hy,density,heads=null,ridge=0,amount=1,wall=false,leaves=false,low=false){
   const [_,sx,sy,sw,sh]=k;
   const zoom=clamp(density,.88,2);
   const width=Math.ceil(w*zoom),height=Math.ceil(h*zoom);
-  const stamp=view.occlusion??(view.occlusion=document.createElement('canvas'));
-  if(stamp.width<width)stamp.width=Math.max(width,384);
-  if(stamp.height<height)stamp.height=Math.max(height,640);
+  // Do not repaint a canvas the main context just sampled. A dense wall
+  // otherwise forces a flush and texture copy for every overlapping tile.
+  const stamp=view.maskSurface(width,height);
   const layer=stamp.getContext('2d');
   layer.setTransform(1,0,0,1,0,0);
   // Bilinear filtering may read a few pixels from the previous,
@@ -182,41 +219,30 @@ function reveal(view,c,img,k,x,y,w,h,hx,hy,density,heads=null,ridge=0,amount=1,w
   layer.save();layer.globalCompositeOperation='destination-out';
   layer.scale(width/w,height/h);
   // Local fades move with the camera and are continuous across tile seams.
-  function uncover(px,py,rx,ry,amount,player){
-    layer.save();layer.translate(px-x,py-y);layer.scale(rx,ry);
-    const fade=layer.createRadialGradient(0,0,.31,0,0,1);
-    const leaf=player&&leaves;
-    fade.addColorStop(0,leaf?'rgba(0,0,0,.997)':player&&!wall?'rgba(0,0,0,.93)':'rgba(0,0,0,.99)');
-    fade.addColorStop(.33,leaf?'rgba(0,0,0,.972)':wall&&player?'rgba(0,0,0,.94)':player?'rgba(0,0,0,.83)':'rgba(0,0,0,.96)');
-    if(leaf)fade.addColorStop(.46,'rgba(0,0,0,.91)');
-    fade.addColorStop(.7,leaf?'rgba(0,0,0,.48)':'rgba(0,0,0,.29)');
-    fade.addColorStop(1,'rgba(0,0,0,0)');
-    layer.globalAlpha=amount;layer.fillStyle=fade;layer.fillRect(-1,-1,2,2);layer.restore();
+  function uncover(px,py,rx,ry,alpha,kind){
+    layer.globalAlpha=alpha;
+    layer.drawImage(fadeStamp(kind),px-x-rx,py-y-ry,2*rx,2*ry);
   }
   if(ridge){
     // Open the mountain pass to the skyline. A small round hole in a peak
     // makes a traveller on the valley floor look marooned halfway up it.
-    layer.save();layer.translate(hx-x,hy-y-177);layer.scale(255,332);
-    const pass=layer.createRadialGradient(0,0,.5,0,0,1);
-    pass.addColorStop(0,'rgba(0,0,0,.998)');pass.addColorStop(.3,'rgba(0,0,0,.88)');
-    pass.addColorStop(.72,'rgba(0,0,0,.26)');pass.addColorStop(1,'rgba(0,0,0,0)');
-    layer.globalAlpha=ridge;layer.fillStyle=pass;layer.fillRect(-1,-1,2,2);layer.restore();
+    uncover(hx,hy-177,255,332,ridge,'ridge');
   }
   // Include a strip of ground and the contact shadow at the feet. A
   // head-only opening makes the traveller look perched on the wall.
   if(hx!=null){
     // Several overlapping canopies would otherwise compound their tint
     // until a traveller looks like a shadow against the treetops.
-    if(leaves)uncover(hx,hy-60,103,142,amount,true);
+    if(leaves)uncover(hx,hy-60,103,142,amount,'leaf');
     // On furniture only uncover the face and shoulders. Keep the lower
     // edge in front of the feet so the hero stays behind the object.
-    else if(low)uncover(hx,hy-106,71,61,.97*amount,true);
-    else if(wall)uncover(hx,hy-54,112,149,amount,true);
-    else uncover(hx,hy-66,87,123,amount,true);
+    else if(low)uncover(hx,hy-106,71,61,.97*amount,'player');
+    else if(wall)uncover(hx,hy-54,112,149,amount,'wall');
+    else uncover(hx,hy-66,87,123,amount,'player');
   }
   if(heads)for(const q of heads){
-    if(low)uncover(q.px,q.py-106,71,61,q.fade,false);
-    else uncover(q.px,q.py-86,71,106,q.fade,false);
+    if(low)uncover(q.px,q.py-106,71,61,q.fade,'head');
+    else uncover(q.px,q.py-86,71,106,q.fade,'head');
   }
   layer.restore();c.drawImage(stamp,0,0,width,height,x,y,w,h);
 }
@@ -226,7 +252,38 @@ export class View{
     Object.assign(this,data);this.canvas=canvas;this.c=canvas.getContext('2d',{alpha:false});prepareShadows(this.c);
     this.g=g;this.opt=opt;this.land=new Land(this);
     this.camera=null;this.player=null;this.battle=null;this.motion=null;this.fx=null;this.hover=null;this.pointer=null;
+    this.masks=[];this.maskIndex=0;this.maskPixels=0;
     this.hits=[];this.tip=null;this.dirty=true;this.pins=false;this.anim=new Map();this.mapkey='';this.stamp=-1;this.update();
+  }
+  maskSurface(w,h){
+    const pool=this.masks,start=this.maskIndex;
+    let index=-1,area=Infinity;
+    for(let i=start;i<pool.length;i++){
+      const v=pool[i],n=v.width*v.height;
+      if(v.width>=w&&v.height>=h&&n<area){area=n;index=i}
+    }
+    if(index<0){
+      const width=Math.ceil(w/32)*32,height=Math.ceil(h/32)*32;
+      const cap=this.w<900?3e6:6e6;
+      // Replace idle buffers before borrowing a single scratch surface.
+      while(this.maskPixels+width*height>cap&&pool.length>start){
+        const v=pool.pop();this.maskPixels-=v.width*v.height;
+        v.width=v.height=1;
+      }
+      if(this.maskPixels+width*height>cap){
+        const spare=this.spareMask??=document.createElement('canvas');
+        if(spare.width<w)spare.width=width;
+        if(spare.height<h)spare.height=height;
+        return spare;
+      }
+      const v=document.createElement('canvas');
+      v.width=width;v.height=height;
+      this.maskPixels+=width*height;
+      index=pool.push(v)-1;
+    }
+    const use=pool[index];pool[index]=pool[start];pool[start]=use;
+    this.maskIndex++;
+    return use;
   }
   get global(){return !this.battle&&this.g.sc<0}
   get size(){return this.global?480:64}
@@ -237,6 +294,7 @@ export class View{
     const w=this.canvas.clientWidth||innerWidth,h=this.canvas.clientHeight||innerHeight;
     this.ratio=Math.max(1,Math.min(window.devicePixelRatio||1,2,2600/w,1680/h));
     this.w=w;this.h=h;
+    this.shadeLayer=null;this.slowWalk=false;this.walkTime=0;this.longFrames=0;
     this.canvas.width=Math.ceil(w*this.ratio);this.canvas.height=Math.ceil(h*this.ratio);
     this.dirty=true;
   }
@@ -682,7 +740,39 @@ export class View{
     arr.sort((a,b)=>a.sort-b.sort||a.serial-b.serial);return arr;
   }
 
+  // Most hardware-backed canvases can paint the vignette directly. If a
+  // walking sequence repeatedly misses the 30 Hz budget, keep the exact
+  // same gradient as one native-resolution transparent layer for motion.
+  vignette(c,r,time){
+    const moving=this.player?.walk&&!this.talk&&!this.battle&&!this.directing&&!this.camera;
+    if(!moving){this.walkTime=0;this.longFrames=0}
+    else{
+      // The first sample starts the clock. Count only actual frame gaps.
+      const dt=this.walkTime>0?time-this.walkTime:0;
+      this.walkTime=time;
+      this.longFrames=dt>=30&&dt<=180?(this.longFrames||0)+1:0;
+      if(this.longFrames>=3)this.slowWalk=true;
+    }
+    const width=this.canvas.width,height=this.canvas.height;
+    const cache=moving&&this.slowWalk&&width*height<=4400000;
+    const paint=ctx=>{
+      const gradient=ctx.createRadialGradient(this.w*.5,this.h*.49,this.h*.25,this.w*.5,this.h*.5,Math.hypot(this.w,this.h)*.52);
+      gradient.addColorStop(0,'#12100d00');gradient.addColorStop(.67,'#18100b0c');gradient.addColorStop(1,this.cave?'#101215ae':'#091c2072');
+      ctx.fillStyle=gradient;ctx.fillRect(0,0,this.w,this.h);
+    };
+    if(!cache)return paint(c);
+    if(!this.shadeLayer||this.shadeCave!==this.cave){
+      const layer=document.createElement('canvas');
+      layer.width=width;layer.height=height;
+      const target=layer.getContext('2d',{willReadFrequently:true});
+      if(!target)return paint(c);
+      target.setTransform(r,0,0,r,0,0);paint(target);
+      this.shadeLayer=layer;this.shadeCave=this.cave;
+    }
+    c.setTransform(1,0,0,1,0,0);c.drawImage(this.shadeLayer,0,0);c.setTransform(r,0,0,r,0,0);
+  }
   draw(nowTime=now()){
+    this.maskIndex=0;
     this.frame();const c=this.c,r=this.ratio,z=this.scale,u=z*r;
     c.setTransform(u,0,0,u,-this.ox*u,-this.oy*u);c.imageSmoothingEnabled=true;
     this.land.paint(c,this.ox-1,this.oy-1,this.lw+2,this.lh+2);
@@ -790,9 +880,11 @@ export class View{
         const [k,sx,sy,w,h,ax,ay,den,mat,base]=sprite,ratio=K/den*(o.prop===1466?.71:(o.decorationScale??1));
         const flipped=o.west||o.mirror;
         const ix=X-(o.west?409:o.mirror?w-ax:ax)*ratio,iy=Y+((o.west?3.7:8.5)+(base||-5))*K-ay*ratio,ww=w*ratio,hh=h*ratio;
-        if(ix+ww<this.ox-2||ix>this.ox+this.lw+2||iy+hh<this.oy-2||iy>this.oy+this.lh+2)continue;
+        // objects() includes a narrow margin. Give its incoming pages a
+        // chance to decode before the first visible pixel crosses the edge.
         live.add(k);const img=panel?.img??roleSheet.get(k);
         if(!img){streamPage(this,k);continue}
+        if(ix+ww<this.ox-2||ix>this.ox+this.lw+2||iy+hh<this.oy-2||iy>this.oy+this.lh+2)continue;
         if(!W&&!B&&g.sc===25&&o.prop>=2351&&o.prop<=2364){
           const {stamp,rect}=bookStandard(img,art);
           if(x+y>hero.x+hero.y+.02&&Math.abs(H-X)<137&&V>Y-183&&V<Y+214)
@@ -943,9 +1035,7 @@ export class View{
     }
     if(B)B.over?.(c,this,nowTime);
     c.setTransform(r,0,0,r,0,0);
-    const gradient=c.createRadialGradient(this.w*.5,this.h*.49,this.h*.25,this.w*.5,this.h*.5,Math.hypot(this.w,this.h)*.52);
-    gradient.addColorStop(0,'#12100d00');gradient.addColorStop(.67,'#18100b0c');gradient.addColorStop(1,this.cave?'#101215ae':'#091c2072');
-    c.fillStyle=gradient;c.fillRect(0,0,this.w,this.h);
+    this.vignette(c,r,nowTime);
     if(this.talk||B)return;
     for(const [ev,X,Y]of labels){
       if(this.tip&&ev.id===this.tip.id&&ev.kind===this.tip.kind)continue;
@@ -969,7 +1059,10 @@ export class View{
     }
     if(visibleCount(nowTime,this.stamp)){
       this.stamp=nowTime;
-      for(const k of roleSheet.keys())if(roleSheet.size>25&&!live.has(k)){roleSheet.delete(k);download.delete(k)}
+      for(const k of roleSheet.keys())if(roleSheet.size>14&&!live.has(k)){
+        const sheet=roleSheet.get(k);
+        roleSheet.delete(k);download.delete(k);sheet.close?.();
+      }
     }
   }
   hit(data,X,Y,w,h,diamond=false,art=null,mirrored=false){

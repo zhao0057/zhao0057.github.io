@@ -294,15 +294,32 @@ export const travel={
     const ms=(g.sc<0?146:174)*dist/speed*(g.sc<0&&g.s.party.some(i=>g.role(i)[24]===230)?.72:1);
     this.step={from:{x,y},to,ms,at:this.strideTime??now()};this.view.tip=null;
   },
+  sampleStep(t){
+    const {from:a,to:b,ms,at}=this.step,u=clamp((t-at)/ms,0,1);
+    this.view.player={x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u,walk:true,frame:Math.floor(t/100*this.pace()**.38)%4};
+    this.view.dirty=true;
+  },
   advance(t){
-    const v=this.view,g=this.g;this.strideTime=null;if(!this.free())return;
+    if(!this.free())return;
+    // Settle each crossed tile in order. A port, a trigger or an interaction
+    // always gets the turn before we spend any remaining time on the next tile.
+    this.strideTime=null;
+    for(let i=0;i<3;i++){
+      if(this.step&&t<this.step.at+this.step.ms)break;
+      this.advanceTile(t);
+      if(!this.step||!this.free())return;
+    }
+    // Sample the new leg in this frame, even if we just reached a tile.
+    // Drawing its origin for one tick created a visible hitch on every step.
+    this.sampleStep(t);
+  },
+  advanceTile(t){
+    const v=this.view,g=this.g;
     if(this.step){
-      const {from:a,to:b,ms,at}=this.step,u=clamp((t-at)/ms,0,1);
-      v.player={x:a.x+(b.x-a.x)*u,y:a.y+(b.y-a.y)*u,walk:true,frame:Math.floor(t/100*this.pace()**.38)%4};
-      v.dirty=true;
-      if(u<1)return;
-      this.step=null;v.player=null;g.s.x=b.x;g.s.y=b.y;this.moved=t;
-      this.strideTime=Math.max(t-36,at+ms);
+      const {from:a,to:b,ms,at}=this.step;
+      this.step=null;v.player=null;v.dirty=true;g.s.x=b.x;g.s.y=b.y;this.moved=t;
+      // Cap catch-up after tab suspension. Ordinary late frames retain phase.
+      this.strideTime=Math.max(t-48,at+ms);
       if(g.sc>=0){
         const port=g.ports().find(p=>!manhattan(p,b));
         if(port){void this.cross(port,a);return}

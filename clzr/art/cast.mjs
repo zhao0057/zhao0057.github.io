@@ -18,15 +18,15 @@ export const portraitFrame=id=>guests[faceId(id)]?.[2]||0;
 export const standing=id=>url('standing/'+faceId(id));
 const textures=['grass','trail','sand','snow','cave','shale','slate','timber','stone','rug','water','moss','rock'];
 export const image=name=>pictures.get(name);
-// Chrome can decode an HTMLImageElement again on the first Canvas2D draw,
-// even after image.decode(). For a town visit, decode large sprite sheets
-// off the drawing path. Other scenes keep the regular image loader.
+// Avoid redecoding the hero sheet on every change of walking pose when a
+// panoramic view has pushed the decoded image out of the browser's cache.
+// Keep original dimensions and use native images on unsupported browsers.
 export function townSheet(signal,cache,key,src,ready,loadImage){
-  if(!signal||typeof createImageBitmap!=='function'||typeof fetch!=='function')return loadImage();
+  if(typeof createImageBitmap!=='function'||typeof fetch!=='function')return loadImage();
   fetch(src).then(r=>r.blob()).then(blob=>createImageBitmap(blob)).then(sheet=>{
-    if(signal.aborted){sheet.close();loadImage();return}
+    if(signal?.aborted){sheet.close();loadImage();return}
     cache.set(key,sheet);
-    signal.addEventListener('abort',()=>{
+    signal?.addEventListener('abort',()=>{
       if(cache.get(key)===sheet)cache.delete(key);
       sheet.close();
     },{once:true});
@@ -55,7 +55,7 @@ function acquire(name,signal) {
       resolve(pic);
     };
     pic.onerror=()=>reject(new Error('Missing game sprite '+src));
-    if(signal)townSheet(signal,pictures,name,src,resolve,()=>{pic.src=src});
+    if(signal||name==='hero'||name==='cast'||name==='land')townSheet(signal,pictures,name,src,resolve,()=>{pic.src=src});
     else pic.src=src;
   })).finally(()=>waiting.delete(name));
   waiting.set(name,promise);
@@ -99,11 +99,16 @@ export function ellipse(ctx,x,y,rx,ry,fill,angle=0) {
 // A town keeps the same two soft shadows under every walking figure.
 // Reuse one full-opacity stamp instead of building both ramps per step.
 const streetShadow=new WeakMap();
+let shadowStamp;
 export function prepareShadows(c){
   if(streetShadow.has(c))return;
-  const stamp=makeCanvas(256,256);
-  shade(stamp.getContext('2d',{willReadFrequently:true}),128,128,128,128,1);
-  streetShadow.set(c,{shadow:stamp});
+  // The ground chunks use the same immutable ramp as the main view.
+  // Keep one copy instead of allocating a new 256² surface per chunk.
+  if(!shadowStamp){
+    shadowStamp=makeCanvas(256,256);
+    shade(shadowStamp.getContext('2d',{willReadFrequently:true}),128,128,128,128,1);
+  }
+  streetShadow.set(c,{shadow:shadowStamp});
 }
 export function shade(ctx,x,y,rx,ry,alpha=.35,angle=0,ink='20,21,25') {
   ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(rx,ry);

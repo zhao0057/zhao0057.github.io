@@ -265,7 +265,14 @@ export class Land{
     const id=[x0,y0,x1,y1].join(',');
     if(id===this.warmKey)return;
     this.warmKey=id;const queue=[];
-    const add=(x,y,d)=>{if(!this.cache.has(x+1000*y))queue.push([x,y,d])};
+    const add=(x,y,d)=>{
+      const k=x+1000*y;
+      if(!this.cache.has(k))queue.push([x,y,d]);
+      // Keep the whole margin recent. Otherwise warming one side can evict
+      // the other side after we skipped it here, forcing several synchronous
+      // bakes together at the next boundary when the player turns back.
+      else this.get(x,y);
+    };
     for(let x=x0;x<=x1;x++){add(x,y0-1,top-y0*s);add(x,y1+1,(y1+1)*s-top-h)}
     for(let y=y0;y<=y1;y++){add(x0-1,y,left-x0*s);add(x1+1,y,(x1+1)*s-left-w)}
     this.warmList=queue.sort((a,b)=>a[2]-b[2]);
