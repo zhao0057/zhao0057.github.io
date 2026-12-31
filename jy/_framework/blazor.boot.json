@@ -1,7 +1,7 @@
 {
   "mainAssemblyName": "Jianghu.Browser",
   "resources": {
-    "hash": "sha256-CnBub2BfK9JF1bxmknqMA2LSLUTE1a7qL2/NhS6qzuQ=",
+    "hash": "sha256-OXqEG0iTiD6Wp4AEk9xqVspX6hTEzTpG1m7lPU8dN9Q=",
     "jsModuleNative": {
       "dotnet.native.8.0.27.rzwfgrqa8g.js": "sha256-Ej9sCIAHZb5z7vSzPiyInEcbhHbmiQt/I5jr8lCje1c="
     },
@@ -12,7 +12,7 @@
       "dotnet.native.wasm": "sha256-iTv0dqciB//6b10OLlNX/HvYwFyKmZUtcgM+Z8A+VSE="
     },
     "assembly": {
-      "Jianghu.Browser.wasm": "sha256-CKqMkT7nZiavg68Uz90xVZGHvSzF6VMqQSQyffoIVoA=",
+      "Jianghu.Browser.wasm": "sha256-o1mUJhqWJzjAjYTnVsi5qpNJxFSDsDrfsaNVVsjICn4=",
       "System.Collections.Concurrent.wasm": "sha256-qPqKSGcvkaYnh/ffd/sVEdS2PbEPxKAcrkwsDoKh12I=",
       "System.Collections.wasm": "sha256-LX/SS4Fy4mcW+/xicqughY6jDtsf//vg4VboDYBTpSk=",
       "System.ComponentModel.Primitives.wasm": "sha256-/Ia9FF1BIed57PlbDCAthswNsKUgn7CPyHgeHm3s1zo=",

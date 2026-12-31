@@ -18,6 +18,12 @@ const icons={
     prev:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7'
 };
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[k]+'"/></svg>';
+const storySeal=`<svg class="story-seal" viewBox="0 0 32 38" aria-hidden="true">
+    <path fill="#ffe097" stroke="#492315" stroke-width="1.5" d="M7 2h18l5 5v19l-14 10L2 26V7Z"/>
+    <path fill="#922f1e" stroke="#bf7238" stroke-width="1" d="M8 4.5h16L27.5 8v16.7L16 33 4.5 24.7V8Z"/>
+    <path fill="#ffedb6" stroke="none" d="M13.4 10q0-2 2.6-2t2.6 2l-1.3 9.4q-1.3 1.3-2.6 0Z"/>
+    <circle fill="#ffedb6" stroke="none" cx="16" cy="24.2" r="2.4"/>
+</svg>`;
 const node=(parent,tag,cls='',text='')=>{
     const el=document.createElement(tag);
     el.className=cls;el.textContent=text;parent.append(el);return el;
@@ -258,7 +264,7 @@ export class TownHUD{
             const caption=showName(q,g.natural);
             const el=this.button(this.pins,'pin','site',caption);
             el.dataset.site=q.key;el.dataset.state=g.natural?q.role:doorStatus(q)||q.role;
-            el.innerHTML=(q.role==='exit'?icon('leave'):q.role==='sign'?icon('sign'):q.house?icon('door'):'<i></i>')+'<span></span>';
+            el.innerHTML=(q.story?storySeal:q.role==='exit'?icon('leave'):q.role==='sign'?icon('sign'):q.house?icon('door'):'<i></i>')+'<span></span>';
             text(el.querySelector('span'),caption);
             el.hidden=true;this.post.set(q,{el});
         }
@@ -368,7 +374,9 @@ export class TownHUD{
     }
     boxes(){
         const base=this.canvas.getBoundingClientRect(),list=[];
-        for(const el of [this.here,this.leave.parentElement||this.tools,this.stick,this.act,this.status]){
+        const tools=this.leave.closest('#long-town-tools')?.querySelector('#tools');
+        for(const el of [this.here,this.leave.parentElement||this.tools,tools,this.stick,this.act,this.status]){
+            if(!el)continue;
             const b=el.getBoundingClientRect();
             if(b.width&&b.height)list.push({x:b.left-base.left-3,y:b.top-base.top-3,w:b.width+6,h:b.height+6});
         }
@@ -385,17 +393,22 @@ export class TownHUD{
         const bias=q=>q===pending?-4:q===v.hover?-3:q===local?-2:q.stop?.status==='active'?-1:q.role==='sign'?2:0;
         const list=v.labels.slice().sort((a,b)=>bias(a.q)-bias(b.q)||distance(actor,a.p)-distance(actor,b.p));
         const seen=new Set();
-        for(const {q,p,top,door} of list){
-            if(g.natural&&q.role!=='exit'&&q!==local&&q!==pending&&q!==v.hover)continue;
+        for(const {q,p,top,door,roof} of list){
             const record=this.post.get(q);
             if(!record)continue;
+            const {el}=record,{story}=q;
+            const compact=g.natural&&q.role!=='exit'&&q!==local&&q!==pending&&q!==v.hover;
+            if(compact&&!story)continue;
             const visible=door.x>=-3&&door.x<s.x+3&&door.y>2&&door.y<s.y-8;
-            if(g.world.city&&q.role==='hall'&&local!==q&&q!==pending&&distance(q,g.hero)>5.1)continue;
+            if(!story&&g.world.city&&q.role==='hall'&&local!==q&&q!==pending&&distance(q,g.hero)>5.1)continue;
             // A gate can still be in view while its foot is just below the
             // viewport. Keep the label attached to the visible lintel.
-            const gateInView=g.natural&&q.role==='exit'&&p.x>0&&p.x<s.x&&p.y>=s.y&&top<s.y-12;
+            const gateInView=g.natural&&(q.role==='exit'||story)&&p.x>0&&p.x<s.x&&p.y>=s.y&&(roof??top)<s.y-12;
             if(!visible&&!gateInView&&!(p.x>0&&p.x<s.x&&p.y>0&&p.y<s.y))continue;
-            const {el}=record;
+            if(story&&record.compact!==compact){
+                record.compact=compact;record.w=0;
+                el.toggleAttribute('data-symbol',compact);
+            }
             if(g.natural||q.presence!==undefined){
                 const name=q.role==='scenery'?(q.link?'走下石阶':keyFor(q,true)+q.name):
                     g.natural&&!q.house&&q.stop?objectCaption(q,keyFor(q,true)):showName(q,g.natural);
@@ -406,20 +419,38 @@ export class TownHUD{
                     if(hot)el.setAttribute('aria-keyshortcuts','E');
                     else el.removeAttribute('aria-keyshortcuts');
                 }
-                if(el.getAttribute('aria-label')!==name){
-                    el.setAttribute('aria-label',name);text(el.querySelector('span'),name);record.w=0;
+                const label=story?name+'，有剧情':name;
+                if(el.getAttribute('aria-label')!==label){
+                    el.setAttribute('aria-label',label);text(el.querySelector('span'),name);record.w=0;
                 }
             }
             hide(el,false);
             if(!record.w){record.w=el.offsetWidth;record.h=el.offsetHeight}
             const {w,h}=record;
             const mid=p.x-w*.5;
-            const positions=[[mid,top-h],[mid,p.y+t*(q.house?.62:.16)],
-                [p.x+.41*t,p.y-h-.23*t],[p.x-.41*t-w,p.y-h-.23*t]];
-            if(q===pending||q===local||q.house)positions.push([door.x-w*.5,door.y+.28*t]);
+            const positions=[];
+            if(story){
+                // A cropped roof can sit under the top bar. Slide down its
+                // own facade, never project a distant seal onto the road.
+                const ridge=roof??top;
+                for(const x of [mid,mid+.46*t,mid-.46*t]){
+                    const left=clamp(x,5,s.x-w-5);
+                    let y=Math.max(3,ridge-h*.5);
+                    for(const b of this.fixed){
+                        if(b.y<s.y*.25&&overlaps({x:left,y,w,h},b))y=b.y+b.h+3;
+                    }
+                    positions.push([left,y],[left,p.y-.42*t-h*.5]);
+                }
+            }else{
+                positions.push([mid,top-h],[mid,p.y+t*(q.house?.62:.16)],
+                    [p.x+.41*t,p.y-h-.23*t],[p.x-.41*t-w,p.y-h-.23*t]);
+            }
+            if(q===pending||q===local||q.house&&!story)positions.push([door.x-w*.5,door.y+.28*t]);
             let rect;
             for(const [x,y]of positions){
                 const a={x:clamp(x,5,s.x-w-5),y:clamp(y,3,s.y-h-5),w,h};
+                if(story&&q!==pending&&q!==local&&
+                    (a.y+h*.5>p.y+t*.18||Math.abs(a.x+w*.5-p.x)>t*.94))continue;
                 if(avoid.some(b=>overlaps(a,b)))continue;
                 rect=a;break;
             }

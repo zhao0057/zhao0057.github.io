@@ -9,6 +9,10 @@ const canEnter=s=>['ready','done','side','active'].includes(s?.status);
 // An ordinary door stays usable. Story props have no event outside their
 // authored window, just as a cleared original map slot has no event.
 const live=s=>s&&['ready','side','active'].includes(s.status);
+// Match the stops built inside this physical door. A shared entrance may
+// still have a live scene after the first occupant's story has ended.
+const hasRoomStory=q=>!!q.house&&!q.alias&&!q.inactive&&
+    (q.members?q.members.some(live):!!live(q.stop));
 const priorities=['active','ready','side','done','later'];
 const suggested=list=>{
     for(const status of priorities){
@@ -198,7 +202,10 @@ export class Town{
         restore(g,this.hero,p);
         this.spec={biome:g.kind,id:this.place.id,seed:g.seed,title:title(this.place)};
         this.sites=g.spots;
-        for(const q of this.sites)q.inactive=!!(this.natural&&q.stop&&!q.house&&!live(q.stop));
+        for(const q of this.sites){
+            q.inactive=!!(this.natural&&q.stop&&!q.house&&!live(q.stop));
+            q.story=this.natural&&!g.room&&hasRoomStory(q);
+        }
         if(this.natural){
             if(!g.room)for(const q of this.sites)if(!q.inactive)outdoorSpeaker(q,this.hero,g);
             setCompany(this.sites,this.hero);

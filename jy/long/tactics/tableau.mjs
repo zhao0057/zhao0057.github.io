@@ -157,12 +157,9 @@ export class Tableau{
         const i=Math.round(2*b+a),j=Math.round(2*b-a);
         const p=i>=0&&j>=0&&i<COLS&&j<ROWS?at(i,j):null;
         if(p!=null&&unitAt(this.g,p))return {p};
-        // Let the highlighted centre of a walkable diamond win over a head
-        // behind it. The upper body otherwise gives a second, larger tap target.
-        if(p!=null&&!s.inOrders&&s.mode==='move'&&s.routes.has(p)){
-            const q=this.pos(p);
-            if(Math.abs(x-q.x)+2*Math.abs(y-q.y)<this.tile*.35)return {p};
-        }
+        // Every part of a lit movement tile belongs to that tile, including
+        // the parts under a nearer fighter. Attacks still pick the figure.
+        if(p!=null&&s.mode==='move'&&s.routes.has(p))return {p};
         for(const u of this.g.units.filter(u=>!u.reserve&&u.hp>0).sort((u,v)=>sy(v.p)-sy(u.p))){
             const q=this.pos(u.p),rx=(x-q.x)/this.tile,ry=(y-q.y)/this.tile;
             if(Math.abs(rx)<.17&&ry<-.03&&ry>-.62)return {p:u.p};
@@ -213,6 +210,10 @@ export class Tableau{
             const sign=g.goal==='seize'&&sx(g.mark)===sx(p)&&sy(g.mark)>sy(p);
             legend(c,x-(sign?t*.19:0),y,v.reserve.trigger?'援':'援 '+v.reserve.due,red,size,'#532819');
         }
+        if(s.mode==='move'&&!g.pending&&(!this.classic||!s.threat)){
+            for(const p of s.routes.keys())if(p!==s.active.p)
+                paint(p,this.classic?'#10aa986e':'#1c8e795e',this.classic?'#0b988ce5':'#aeffdbbf',Math.max(1,t*(this.classic?.018:.012)),.91);
+        }
         if(s.inOrders){
             if(s.hover!=null&&(s.routes.has(s.hover)||unitAt(g,s.hover)))paint(s.hover,'#ffe6a12e','#ffecae',2);
             return;
@@ -229,10 +230,7 @@ export class Tableau{
             c.strokeStyle='#ffb691';c.lineWidth=2;c.stroke();c.restore();
             if(forecast.target)paint(forecast.target.p,'#ea5a384d','#ffa98a',2);
         }
-        if(s.mode==='move'&&!g.pending&&(!this.classic||!s.threat)){
-            for(const p of s.routes.keys())if(p!==s.active.p)
-                paint(p,this.classic?'#10aa986e':'#1c8e795e',this.classic?'#0b988ce5':'#aeffdbbf',Math.max(1,t*(this.classic?.018:.012)),.91);
-        }else if(s.art){
+        if(s.art){
             for(const p of s.range)paint(p,s.art.shape==='heal'?'#49bea955':'#db723747','#ffda9880');
         }
         for(const move of s.picks)if(move.v!==s.active&&(!this.classic||s.art)){
@@ -361,6 +359,13 @@ export class Tableau{
             }
         }
         if(s.still)return;
+        // Show the destination through the body that covered it, including
+        // keyboard selections and touch previews before confirmation.
+        if(!s.busy&&s.mode==='move'&&pointer&&s.routes.get(cursor)?.length&&
+            actors.some(a=>Math.abs(a.x-pointer.x)<t*.21&&a.y>pointer.y&&a.y-pointer.y<t*.81)){
+            tile(c,pointer.x,pointer.y,t,'#ffe38a35','#57391f',Math.max(3,t*.039),.94);
+            tile(c,pointer.x,pointer.y,t,null,'#ffe8a5',Math.max(1.6,t*.018),.94);
+        }
         for(const a of actors)this.gauge(a,s,event,r,light,actors);
         if(g.goal!=='defeat'&&!event){
             const {x,y}=this.pos(mark);

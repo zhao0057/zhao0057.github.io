@@ -37,6 +37,10 @@ svg{width:21px;height:21px;stroke:#efca8e;stroke-width:1.55;stroke-linecap:round
 .pin[data-hover]::before{background:#fff1b7}.pin[data-hover]{filter:drop-shadow(0 0 4px #ffcb65)}
 .pin[data-state=exit] i,.pin[data-state=sign] i,.pin[data-state=hall] i{display:none}
 .pin svg{width:16px;height:16px}
+.pin .story-seal{width:22px;height:27px;pointer-events:none;filter:drop-shadow(0 1px 1px #27130680)}
+.pin[data-symbol]{width:44px;height:44px;padding:0}
+.pin[data-symbol] .story-seal{width:31px;height:37px}
+.pin[data-symbol]::before,.pin[data-symbol]::after,.pin[data-symbol] span{display:none}
 :host([data-natural]) .pin i{display:none}
 @media (hover:hover) and (pointer:fine){
  :host([data-natural]) .pin[data-key] span::before{content:"E";display:inline-grid;place-items:center;

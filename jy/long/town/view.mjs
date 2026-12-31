@@ -51,6 +51,13 @@ function shimmer(c,p,t,k){
 const tower={w:518,h:654,foot:542},entryRoof={w:462,foot:309};
 const jadeGate={w:510,foot:335},gap={w:346,foot:193},slab={w:321,foot:139};
 const plainGate=Symbol('town gate');
+// A one-storey home and a tall mansion can share an arch type. Sample a
+// single centre column once, then keep the seal on the painted roof at any zoom.
+function roofHeight({img,h,foot}){
+    const pixels=img.getContext('2d').getImageData(img.width>>1,0,1,img.height).data;
+    for(let y=0;y<img.height;y++)if(pixels[y*4+3]>128)return (foot-y*h/img.height)*.8;
+    return foot*.6;
+}
 function framePiece(item,town,biome){
     const q=item.p,arch=q.arch||q.kind;
     if(arch==='jadeDoor')item.bounds=jadeGate;
@@ -322,7 +329,8 @@ export class TownView extends Scene {
         }
         if(feature){
             const door=this.screen(q.entry||q);
-            this.labels.push({q,p,door,top:p.y-t*(sizeOf[q.arch]||(q.house?1.64:sizeOf[q.kind]||.8))-9});
+            const roof=q.story&&building?p.y-(item.roof??=roofHeight(item.sprite))*unit:null;
+            this.labels.push({q,p,door,roof,top:p.y-t*(sizeOf[q.arch]||(q.house?1.64:sizeOf[q.kind]||.8))-9});
         }
     }
     draw(dt){
