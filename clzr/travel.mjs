@@ -1,4 +1,5 @@
 import {clamp,dirOf,manhattan,DIR} from './game.mjs';
+import {sceneMusic} from './score.mjs';
 import {esc,now} from './view.mjs';
 import {$,writeSetting} from './ui.mjs';
 import {stepRule,headings,directions,stickDirection,walkLine} from './stride.mjs';
@@ -156,23 +157,21 @@ export const travel={
     }
     this.busy=true;this.refresh();
     if(previous)Object.assign(g.s,previous);
-    this.auto(true);const before=structuredClone(g.s);
+    this.auto(true);const before=structuredClone(g.s),previousMusic=this.snd.track;
     await this.shade(true);
     try{
       if(t.kind==='gate'){if(!g.enter(t.id))return}else g.travel(t);
       if(this.localNotice)this.clearNotice();
-      this.follow();await this.view.load();this.view.draw();this.song();
+      this.follow();await this.view.load();this.view.draw();this.song(before.scene);
     }catch(e){
-      g.s=before;g.reindex();this.follow();this.song();this.problem(e);return;
+      g.s=before;g.reindex();this.follow();this.snd.play(previousMusic);this.problem(e);return;
     }finally{await this.shade(false);this.busy=false;this.refresh()}
     if(!await this.onStep(before,physical)){
       this.resumeKeys(physical);this.auto();
     }
   },
-  song(){
-    const g=this.g;let n=g.sc<0?19:g.db.scene[g.sc][7];
-    if(n<=0)n=g.sc===70?2:(this.snd.track||2);
-    this.snd.play(n);
+  song(from=null){
+    this.snd.play(sceneMusic(this.g.db,this.g.sc,from,this.snd.track));
   },
   resumeKeys(list){
     if(!this.free())return;

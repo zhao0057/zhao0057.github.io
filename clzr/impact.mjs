@@ -1,10 +1,8 @@
 // A single normalized clock for animation, contact, recoil and lettering.
 // This layer reads the resolved targets. It never rolls damage or advances a turn.
-export const CONTACT=.36;
-const TAU=2*Math.PI;
-const sat=t=>Math.max(0,Math.min(t,1)),out=t=>1-(1-sat(t))**3;
-const phase=(p,a,b)=>sat((p-a)/(b-a));
-const pulse=(p,a,b,d,e)=>phase(p,a,b)*(1-phase(p,d,e));
+import {CONTACT,TAU,sat,out,phase,pulse,brush,light,shard,crescent,ring} from './ink.mjs';
+import {technique,underlay,trail,accent} from './techniques.mjs';
+export {CONTACT};
 const at=u=>({x:(u.x-u.y)*64,y:(u.x+u.y)*32-57});
 const amber=['#77341c','#f08a37','#ffda75','#fff9dc'];
 const fire=['#811e1a','#ef4728','#ffb444','#fff8ce'];
@@ -39,7 +37,9 @@ function ray(from,to){
   return {x:to.x,y:to.y,d,angle:Math.atan2(dy,dx)};
 }
 export function prepareImpact(u,m,t,targets,reduced=false){
-  const [kind,mark,colors]=style(m);
+  const [kind,mark,palette]=style(m);
+  const motif=m.kind==='skill'?technique(m.id):null;
+  const colors=motif?.colors||palette;
   const start=at(u);start.y-=5;
   const points=targets.map(v=>({...ray(start,at(v)),v,hp:v.hp}));
   // Each occupied direction gets one stroke, even if a blade pierces a row.
@@ -67,74 +67,8 @@ export function prepareImpact(u,m,t,targets,reduced=false){
     }
     return path;
   });
-  return {u,m,p:0,targets,hits:[],start,points,lines:paths,kind,mark,colors,reduced,
+  return {u,m,p:0,targets,hits:[],start,points,lines:paths,kind,art:motif?.art,mark,colors,reduced,
     area:m.shape===3?at(t):null,weight:sat(.16+(m.level||1)*.04+(m.power||0)/1250)};
-}
-// Glows and two-tone brush strokes are baked as small reusable alpha
-// textures. Creating new GPU gradients mid-strike stalls the first cast on
-// some renderers. Limit the cache across changing ranges and schools.
-const textures=new Map();
-function texture(key,w,h,paint){
-  let image=textures.get(key);
-  if(!image){
-    image=document.createElement('canvas');image.width=w;image.height=h;
-    const pen=image.getContext('2d',{willReadFrequently:true});
-    paint(pen);
-    if(textures.size>=64)textures.delete(textures.keys().next().value);
-  }else textures.delete(key);
-  textures.set(key,image);return image;
-}
-function taper(c,x,y,lift,width,paint){
-  c.beginPath();c.moveTo(0,0);
-  c.quadraticCurveTo(x*.46,y*.46+lift-width,x,y);
-  c.quadraticCurveTo(x*.56,y*.56+lift+width,0,0);
-  c.fillStyle=paint;c.fill();
-}
-function brush(c,x,y,lift,width,color){
-  if(!Array.isArray(color))return taper(c,x,y,lift,width,color);
-  if(x<1)return;
-  const bend=Math.round(lift),half=Math.ceil((Math.abs(bend)+width)*.5)+3;
-  const key=color.join('')+'/'+bend+'/'+width;
-  // Normalizing the long axis lets all distances and all directions use
-  // the same source image. The shear preserves the two tip coordinates.
-  const img=texture(key,384,half*2,pen=>{
-    pen.translate(0,half);
-    const g=pen.createLinearGradient(0,0,384,0);
-    color.forEach((s,i)=>g.addColorStop(i/(color.length-1),s));
-    taper(pen,384,0,bend,width,g);
-  });
-  c.save();c.transform(x/384,y/384,0,1,0,0);c.drawImage(img,0,-half);c.restore();
-}
-function light(c,x,y,r,color,alpha){
-  if(r<1||alpha<=0)return;
-  const glow=texture(color,128,128,pen=>{
-    const g=pen.createRadialGradient(64,64,0,64,64,64);
-    g.addColorStop(0,color);g.addColorStop(.33,color+'91');g.addColorStop(1,color+'00');
-    pen.fillStyle=g;pen.fillRect(0,0,128,128);
-  });
-  c.save();c.globalAlpha*=alpha;c.drawImage(glow,x-r,y-r,r*2,r*2);c.restore();
-}
-function shard(c,x,y,a,len,w,paint){
-  const i=Math.cos(a),j=Math.sin(a);
-  c.fillStyle=paint;c.beginPath();
-  c.moveTo(x+i*len,y+j*len);
-  c.lineTo(x-j*w,y+i*w);
-  c.lineTo(x-i*len*.22,y-j*len*.22);
-  c.lineTo(x+j*w,y-i*w);c.closePath();c.fill();
-}
-function crescent(c,r,angle,sweep,width,color){
-  c.save();c.rotate(angle);c.beginPath();
-  c.arc(0,0,r,-sweep,sweep);
-  const x=r*Math.cos(sweep),y=r*Math.sin(sweep),k=4/3*Math.tan(sweep/2)*r*Math.sin(sweep);
-  const bend=r*Math.cos(sweep)*4/3*Math.tan(sweep/2);
-  c.bezierCurveTo(x+k-width,y-bend,x+k-width,-y+bend,x,-y);
-  c.fillStyle=color;c.fill();c.restore();
-}
-function ring(c,x,y,r,squash,spin,w,col,alpha){
-  if(alpha<=0||r<2)return;
-  c.save();c.translate(x,y);c.scale(1,squash);c.globalAlpha*=alpha;
-  crescent(c,r,spin,1.19,w,col);
-  crescent(c,r*.985,spin+3.35,.98,w*.75,col);c.restore();
 }
 export function groundImpact(c,fx){
   if(fx.reduced)return;
@@ -142,13 +76,14 @@ export function groundImpact(c,fx){
   const wind=pulse(p,0,.17,.25,.43),h=phase(p,.31,.78);
   for(const q of fx.lines)if(q.close)stroke(c,fx,q);
   if(kind==='circle')bloom(c,fx);
+  if(fx.art)underlay(c,fx);
   c.save();
   if(wind){
     const r=42+20*(1-phase(p,0,.29));
     ring(c,start.x,start.y+63,r,.43,8*p,5,lit,wind*.83);
     ring(c,start.x,start.y+63,r+6,.43,8*p+.6,2,paper,wind*.62);
   }
-  if(area&&h){
+  if(area&&h&&!fx.art){
     const radius=51+out(h)*Math.min(265,51+fx.m.size*65),a=pulse(h,0,.15,.38,1);
     const x=area.x,y=area.y+58;
     c.save();c.translate(x,y);c.scale(1,.5);
@@ -157,7 +92,7 @@ export function groundImpact(c,fx){
     ring(c,x,y,radius-2,.5,-h*1.2,8,lit,a*.78);
     ring(c,x,y,radius+6,.5,-h*1.1+.55,3,paper,a*.67);
   }
-  if(h&&fx.points.length<=6){
+  if(h&&fx.points.length<=6&&!fx.art){
     for(const {x,y}of fx.points){
       const r=29+out(h)*42,alpha=pulse(h,.05,.16,.32,.96);
       ring(c,x,y+57,r,.43,h+1.9,7,ink,alpha*.54);
@@ -218,22 +153,6 @@ function gather(c,fx){
   shard(c,0,0,angle,12,3,ink);shard(c,0,0,angle,16,2,paper);shard(c,0,0,angle+2.1,10,2,paper);
   c.restore();
 }
-// A bevel, ridge and swept guard keep a flying sword readable at short exposure.
-let jian;
-function flyingSword(c,x,y,a,z,col){
-  if(z<.08)return;
-  jian??=[
-    'M0 0L-16 5L-83 5L-94 2L-110 2L-114 4L-119 0L-114 -4L-110 -2L-94 -2L-83 -5L-16 -5Z',
-    'M0 0L-16 -4L-85 -4L-89 0Z',
-    'M0 0L-18 3L-86 4L-91 0Z',
-    'M-80 0Q-84 -7 -77 -13Q-89 -12 -91 -2L-111 -1L-116 0L-111 1L-91 2Q-89 12 -77 13Q-84 7 -80 0Z',
-    'M-79 -12L-86 -7L-89 0L-86 7L-79 12L-85 6L-85 -6ZM-80 0L-85 2L-89 0L-85 -2Z'
-  ].map(d=>new Path2D(d));
-  c.save();c.translate(x,y);c.rotate(a);c.scale(z,z);
-  const [ink,mid,lit,paper]=col,paint=[ink,lit,paper,mid,paper];
-  for(let i=0;i<jian.length;i++){c.fillStyle=paint[i];c.fill(jian[i])}
-  c.restore();
-}
 function drift(c,fx,length,bow,amount){
   const {p,colors:[,mid,lit,paper]}=fx;
   for(let j=0;j<amount;j++){
@@ -261,6 +180,12 @@ function stroke(c,fx,q){
   const bow=Math.min(1,d/240),swipe=kind==='sabre';
   const edge=[mid+'00',mid+'be',lit,paper];
   const seam=[ink+'00',ink+'98',mid+'e0',lit];
+  if(fx.art){
+    c.save();c.translate(tail,0);
+    const drawn=trail(c,fx,q,l,travel);
+    c.restore();
+    if(drawn){c.restore();return}
+  }
   if(kind==='dragon'){
     c.translate(tail,0);
     brush(c,l,0,-51*bow,21,seam);brush(c,l,0,-48*bow,10,edge);
@@ -271,12 +196,7 @@ function stroke(c,fx,q){
     dragon(c,p,d,l-Math.min(30,d*.23)*out(phase(p,CONTACT,.47)),pulse(p,.13,.25,.43,.58),q.close);
   }else if(kind==='ray'||kind==='dart'){
     c.translate(tail,0);
-    const rays=m.id===49?6:1;
-    for(let i=0;i<rays;i++){
-      const b=(i-(rays-1)*.5);
-      const lift=b*(10+19*bow)*(1-.48*travel);
-      brush(c,l,b*1.3,lift,6,seam);brush(c,l,b*1.3,lift,2.6,edge);
-    }
+    brush(c,l,0,0,6,seam);brush(c,l,0,0,2.6,edge);
     brush(c,l,0,0,2.8,paper);
     if(kind==='dart'){
       shard(c,l-19,0,0,21,5,ink);shard(c,l-18,-1,0,19,2,paper);
@@ -285,15 +205,6 @@ function stroke(c,fx,q){
       light(c,l,0,39,lit,.69);shard(c,l,0,Math.PI,Math.min(63,l),4,paper);
       drift(c,fx,l,0,10);
     }
-  }else if(m.kind==='skill'&&m.id===47){
-    c.translate(tail,0);
-    const offset=Math.min(36,l*.17)*(1-.32*travel);
-    for(let j=-1;j<=1;j++){
-      const b=j*offset,span=l*(1-.13*Math.abs(j));
-      brush(c,span,b,b*2.2,10,seam);brush(c,span,b,b*2.3,4.4,edge);
-      flyingSword(c,span,b,-.18*j,Math.min(j?.7:.98,l/143),fx.colors);
-    }
-    drift(c,fx,l,0,10);
   }else if(kind==='sword'||swipe||kind==='claw'||kind==='staff'){
     c.translate(tail,0);
     const curve=swipe?-(30+72*bow):kind==='staff'?5:-(17+29*bow);
@@ -379,7 +290,7 @@ function bloom(c,fx){
       crescent(c,r+14,.29,1.19,2.5,i?paper:lit);
     }
   }else{
-    const rays=fx.m.id===106?9:3;
+    const rays=3;
     for(let i=0;i<rays;i++){
       const angle=TAU*i/rays+t*(kind==='siphon'?-1.9:1.7);
       c.save();c.rotate(angle);c.translate(r*.57,0);c.rotate(1.1);
@@ -427,7 +338,7 @@ function contact(c,fx,q,index){
     light(c,0,0,52+27*snap,mid,.68*a);
     light(c,0,0,29+11*snap,paper,flash*.96);
     c.save();c.globalAlpha*=a;
-    if(blade){
+    if(blade&&fx.art!=='frost'&&fx.art!=='iron'&&fx.art!=='threads'){
       const slash=(turn,r,w)=>{
         const k=turn-1.06+1.54*snap;
         c.save();c.translate(-14,0);c.scale(.8,1);
@@ -440,7 +351,7 @@ function contact(c,fx,q,index){
       slash(-.31,49+35*snap,kind==='sabre'?30:13);
       if(kind==='claw'||fx.m.id===47||fx.m.id===54)slash(.14,35+19*snap,7);
       if(kind==='claw')slash(.27,21+23*snap,6);
-    }else if(kind!=='siphon'&&kind!=='ray'&&kind!=='aura'){
+    }else if(!fx.art&&kind!=='siphon'&&kind!=='ray'&&kind!=='aura'){
       const r=18+snap*43;
       ring(c,0,0,r,.91,t*2.8,7,ink,.7);ring(c,0,0,r-2,.91,t*2.8,5,lit,.91);
       ring(c,0,0,r+11,.91,t*2.8+.58,2,paper,.78);
@@ -460,7 +371,7 @@ function contact(c,fx,q,index){
     }
     c.restore();
   }
-  const n=crowd?5:kind==='siphon'?8:13;
+  const n=crowd?4:fx.art?6:kind==='siphon'?8:13;
   for(let j=0;j<n;j++){
     const seed=j*17+index*11+(fx.m.id||0)*3;
     const k=sat(t*(1+((seed*7)%5)*.12));
@@ -479,9 +390,10 @@ export function paintImpact(c,fx){
   c.save();
   if(!fx.reduced){
     gather(c,fx);
-    if(fx.area&&fx.kind!=='circle')bloom(c,fx);
+    if(fx.area&&!fx.art&&fx.kind!=='circle')bloom(c,fx);
     for(const q of fx.lines)if(!q.close)stroke(c,fx,q);
     if(fx.kind==='siphon')returnQi(c,fx);
+    if(fx.art)accent(c,fx);
   }
   if(fx.hits.length){
     fx.points.forEach((q,i)=>{

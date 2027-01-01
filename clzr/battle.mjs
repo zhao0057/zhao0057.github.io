@@ -585,7 +585,7 @@ class Arena extends Duel{
     const portraits=[...faces].map(id=>{
       const img=new Image();img.src=portrait(id);return img.decode().catch(()=>{});
     });
-    await Promise.all([v.load(),...portraits]);v.draw();a.snd.play(this.w[8]||6);
+    await Promise.all([v.load(),...portraits]);v.draw();a.snd.play(this.w[8]??6);
     await a.shade(false);
     while(this.result===null){
       if(!this.actor||!this.actor.hp){this.next();continue}

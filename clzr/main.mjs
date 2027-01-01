@@ -96,7 +96,7 @@ class App extends UI{
   }
   async install(s,newGame,storage={}){
     if(this.installing)return false;
-    const prev={game:this.g,session:this.saveSession,active:this.active,savedAt:this.savedAt};
+    const prev={game:this.g,session:this.saveSession,active:this.active,savedAt:this.savedAt,cue:this.snd.track};
     const v=this.view;
     this.installing=true;
     try{
@@ -118,7 +118,7 @@ class App extends UI{
       this.lastTick=now();this.busy=false;this.active=prev.active;this.hudkey=null;
       this.halt(true);v.g=this.g;v.battle=null;v.talk=false;v.exchange=null;v.mapkey='';v.land.reset();v.anim.clear();this.follow();
       $('veil').classList.remove('on');
-      if(this.active){this.cover.hidden=true;this.refresh();this.song()}
+      if(this.active){this.cover.hidden=true;this.refresh();this.snd.play(prev.cue)}
       else this.title();
       this.problem(error);return false;
     }finally{this.installing=false}
@@ -129,12 +129,12 @@ class App extends UI{
     this.clearNotice();this.halt(true);this.busy=true;this.hud.hidden=true;this.guide.hidden=true;
     const g=this.g,v=this.view;v.tip=null;v.directing=code;this.skip=false;
     this.repeated=g.s.journal.some(e=>e[0]===code);this.history=[];
-    const original=structuredClone(g.s);let silent=true,rested=false;
+    const original=structuredClone(g.s),cue=this.snd.track;let silent=true,rested=false;
     const restore=async()=>{
       g.s=fallback||original;g.reindex();v.directing=null;v.anim.clear();v.mapkey='';v.land.reset();this.follow();this.hudkey=null;
       v.talk=false;v.exchange=null;v.battle=null;v.player=null;this.fighter=null;this.next=null;this.panel=null;
       this.modal.innerHTML='';this.play.innerHTML='';this.skip=false;$('veil').classList.remove('on');
-      this.song();try{await v.load()}finally{this.busy=false;this.refresh()}
+      this.snd.play(cue);try{await v.load()}finally{this.busy=false;this.refresh()}
     };
     const play=async e=>{
       if(e.type==='rest'){rested=true;return}
@@ -217,7 +217,7 @@ class App extends UI{
       if(end==='loss'){
         const retry=await this.ask('此战惜败','重新挑战','返回战前','重新挑战会从本次事件开始。');
         if(retry){
-          g.s=original;g.reindex();this.busy=false;this.song();
+          g.s=original;g.reindex();this.busy=false;this.snd.play(cue);
           return this.story(code,id,used,opening,fallback);
         }
         await restore();this.auto();return false;

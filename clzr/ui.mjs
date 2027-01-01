@@ -1,4 +1,5 @@
 import {talkName} from './residents.mjs';
+import {musicFile} from './score.mjs';
 import {speakerPortrait,closeup} from './art/speech.mjs';
 import {esc,portrait,portraitFrame,icon,wait,now} from './view.mjs';
 import {clamp,heroFace,SAVEKEY,validate} from './game.mjs';
@@ -49,18 +50,19 @@ export function spokenText(n,line){
 }
 export class Sound{
   constructor(pref){
-    this.pref=pref;this.audio=new Audio();this.audio.loop=true;this.audio.preload='none';this.track=0;
+    this.pref=pref;this.audio=new Audio();this.audio.loop=true;this.audio.preload='none';this.track=-1;
     this.sfx=new Set();this.user=false;this.effectAt=0;
   }
   adjust(){this.audio.volume=this.pref.music*.6;for(const p of this.sfx)p.volume=this.pref.sfx*.37}
-  play(i){
-    if(i>0&&i<=24&&this.track!==i){
-      this.audio.src='./audio/HD'+String(i).padStart(2,'0')+'.m4a';this.track=i;
+  play(cue){
+    const i=musicFile(cue);
+    if(i!==null&&this.track!==cue){
+      this.audio.src='./audio/HD'+String(i).padStart(2,'0')+'.m4a';this.track=cue;
     }
     this.adjust();if(!this.pref.music){this.audio.pause();return}
-    if(this.track&&this.audio.paused&&this.user)void this.audio.play().catch(()=>{});
+    if(this.track>=0&&this.audio.paused&&this.user)void this.audio.play().catch(()=>{});
   }
-  unlock(){if(!this.user){this.user=true;this.play(this.track||1)}}
+  unlock(){if(!this.user){this.user=true;this.play(this.track<0?1:this.track)}}
   hit(n,atk=false){
     if(!this.pref.sfx||n<0||now()-this.effectAt<85)return;
     const url='./audio/'+(atk?'ATK':'E')+String(n%(atk?24:53)).padStart(2,'0')+'.m4a';
